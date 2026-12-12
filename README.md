@@ -2,7 +2,7 @@
 
 **Koryei's Advanced Game Engine**: an open-world game engine written in Rust, compiled to WebAssembly and rendered with WebGL 2, so it runs in a browser tab.
 
-> **Status: just started (December 2026).** There is nothing to play yet. This repository will grow in public.
+> **Status: an early driving build (December 2026).** You can drive one car around one street. It looks and feels far from the target.
 
 ## What we are building
 
@@ -19,15 +19,14 @@ If the proof looks and feels right, the next phase is a small satirical city. If
 
 Most of the code is written by AI agents working through [Atrui](https://github.com/koryei/Atrui), an open-source swarm tool. Every change is checked by a command (compile, test or shader validation) before it is merged, and a person judges how it looks and drives. Expect rough edges. The honest limits are written down in [`PLAN.md`](PLAN.md).
 
-## Repository map (planned)
+## Repository map
 
-```
-packages/core/      math, the fixed-timestep loop, input
-packages/render/    the renderer, shaders and post-processing
-packages/physics/   rigid bodies, the vehicle model, the flight model
-packages/world/     the test map, terrain, sea, sky and props
-packages/assets/    vehicles, missions, textures (data, not code)
-packages/web/       the browser shell and debug panel
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): models are in `packages/assets`, driving physics in `packages/physics`, and drawing in `packages/render`.
+
+## Running it
+
+```sh
+cd packages/web && trunk serve
 ```
 
 ## Contributing and licence
