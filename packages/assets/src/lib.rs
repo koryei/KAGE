@@ -1,6 +1,12 @@
 //! Every model in the game, built from code and sorted by what it is.
 
 pub mod buildings;
+pub mod people;
+pub mod props;
+pub mod aircraft {
+    pub mod helicopter;
+    pub mod jet;
+}
 mod shared;
 pub mod street;
 pub mod vegetation {
@@ -8,6 +14,7 @@ pub mod vegetation {
 }
 pub mod vehicles {
     pub mod sports_car;
+    pub mod wayno;
 }
 
 pub const NAME: &str = "kage-assets";

@@ -9,6 +9,16 @@ use std::cell::RefCell;
 #[derive(Clone, Copy)]
 pub struct MeshId(usize);
 
+/// A soft round puff that always faces the camera: tyre smoke, dust, sparks.
+#[derive(Clone, Copy)]
+pub struct Particle {
+    pub position: Vec3,
+    /// Diameter in metres.
+    pub size: f32,
+    /// Linear RGB and opacity.
+    pub color: [f32; 4],
+}
+
 struct Mesh {
     array: glow::VertexArray,
     buffer: glow::Buffer,
@@ -191,12 +201,30 @@ impl Renderer {
         }
     }
 
+    /// Replaces a mesh's triangles, for dents and growing skid marks.
+    pub fn update(&mut self, id: MeshId, mesh: &kage_core::mesh::Mesh) -> Result<(), String> {
+        self.upload(mesh)?;
+        let Some(fresh) = self.meshes.pop() else {
+            return Err("the new mesh was not stored".into());
+        };
+        let old = std::mem::replace(&mut self.meshes[id.0], fresh);
+        unsafe {
+            self.gl.delete_vertex_array(old.array);
+            self.gl.delete_buffer(old.buffer);
+        }
+        Ok(())
+    }
+
+    /// `time` is seconds since the page opened, for water and other motion.
+    #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &self,
         items: &[(MeshId, Mat4)],
+        _particles: &[Particle],
         view_proj: Mat4,
         eye: Vec3,
         focus: Vec3,
+        _time: f32,
         width: i32,
         height: i32,
     ) {

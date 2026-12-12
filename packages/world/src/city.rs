@@ -6,11 +6,11 @@ use kage_assets::{
 };
 use kage_core::mesh::{Material::*, Mesh};
 
-pub fn city_mesh() -> Mesh {
+pub(crate) fn city_mesh() -> Mesh {
     build().0
 }
 
-pub fn city_colliders() -> Vec<(Vec3, Vec3)> {
+pub(crate) fn city_colliders() -> Vec<(Vec3, Vec3)> {
     build().1
 }
 
