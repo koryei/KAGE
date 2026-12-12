@@ -1,6 +1,6 @@
 # KAGE
 
-**Koryei's Advanced Game Engine**: an open-world game engine written in Rust, compiled to WebAssembly and rendered with WebGPU (with WebGL 2 as a fallback where possible), so it runs in a browser tab.
+**Koryei's Advanced Game Engine**: an open-world game engine written in Rust, compiled to WebAssembly and rendered with WebGL 2, so it runs in a browser tab.
 
 > **Status: just started (December 2026).** There is nothing to play yet. This repository will grow in public.
 
