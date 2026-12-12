@@ -116,6 +116,25 @@ fn acceleration_and_top_speed() {
 }
 
 #[test]
+fn launch_squat_and_rebound() {
+    let mut car = Vehicle::new(Vec3::ZERO, 0.);
+    let pitch = |car: &Vehicle| car.forward().y.asin().to_degrees();
+    let mut peak = 0.0_f32;
+    for _ in 0..60 {
+        car.step(&GAS, DT);
+        peak = peak.max(pitch(&car));
+    }
+    assert!((2.9..4.4).contains(&peak), "squat {peak}");
+    let mut rebound = 0.0_f32;
+    for _ in 0..60 {
+        car.step(&CarInput::default(), DT);
+        rebound = rebound.min(pitch(&car));
+    }
+    assert!(rebound < -0.15, "rebound {rebound}");
+    assert!(pitch(&car).abs() < 0.25);
+}
+
+#[test]
 fn stopping_distance() {
     let (mut car, _) = accelerate(100.0);
     let start = car.position();
@@ -133,7 +152,7 @@ fn stopping_distance() {
             break;
         }
     }
-    assert!((2.0..4.0).contains(&dive), "dive {dive}");
+    assert!((4.2..6.2).contains(&dive), "dive {dive}");
     assert!(car.speed() < 0.1);
     assert!((33.0..55.0).contains(&start.distance(car.position())));
 }
@@ -155,7 +174,7 @@ fn outward_roll() {
         let right = car.forward().cross(Vec3::Y);
         peak = peak.max(up.dot(right).asin().to_degrees());
     }
-    assert!((2.0..8.0).contains(&peak), "roll {peak}");
+    assert!((5.5..9.8).contains(&peak), "roll {peak}");
 }
 
 #[test]

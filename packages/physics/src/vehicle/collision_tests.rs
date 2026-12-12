@@ -14,6 +14,47 @@ fn moving(x: f32, z: f32) -> Vehicle {
 }
 
 #[test]
+fn heavier_props_take_more_health_and_speed() {
+    use kage_core::sim::{Breakable, FlatGround, PropKind, Scenery};
+
+    let hit = |kind, speed: f32| {
+        let mut car = moving(0., -speed);
+        let mut props = [Breakable {
+            kind,
+            position: Vec3::NEG_Z * 2.2,
+            half_extents: Vec3::new(0.1, 1., 0.1),
+            yaw: 0.,
+            broken: false,
+        }];
+        car.resolve(
+            &mut Scenery {
+                ground: &FlatGround,
+                solids: &[],
+                breakables: &mut props,
+            },
+            &mut Vec::new(),
+        );
+        assert!(props[0].broken);
+        (car.health(), car.speed())
+    };
+    let mut previous = (1., 20.);
+    for kind in [
+        PropKind::GlassPane,
+        PropKind::Cone,
+        PropKind::Bin,
+        PropKind::Bench,
+        PropKind::StreetLamp,
+        PropKind::TrafficLight,
+        PropKind::Hydrant,
+    ] {
+        let result = hit(kind, 20.);
+        assert!(result.0 < previous.0 && result.1 < previous.1);
+        assert!(result.0 < hit(kind, 10.).0);
+        previous = result;
+    }
+}
+
+#[test]
 fn square_hit_rebounds_slightly() {
     let mut car = moving(0.0, -20.0);
     car.step_with_colliders(&CarInput::default(), 0.06, &[obstacle(0.0, 20.0)]);

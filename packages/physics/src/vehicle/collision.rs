@@ -1,6 +1,19 @@
 use super::{Vec3, Vehicle, MASS, YAW_INERTIA};
 use kage_core::sim::{Breakable, Dent, Event, FlatGround, PropKind, Scenery};
 
+// Dent scale and fraction of speed lost on breaking through.
+fn resistance(kind: PropKind) -> (f32, f32) {
+    match kind {
+        PropKind::GlassPane => (0.01, 0.005),
+        PropKind::Cone => (0.02, 0.01),
+        PropKind::Bin => (0.05, 0.025),
+        PropKind::Bench => (0.09, 0.04),
+        PropKind::StreetLamp => (0.7, 0.18),
+        PropKind::TrafficLight => (0.9, 0.23),
+        PropKind::Hydrant => (1.4, 0.35),
+    }
+}
+
 // Half-edge vectors of a rectangle in the road plane.
 type Edges = [Vec3; 2];
 
@@ -42,7 +55,7 @@ impl Vehicle {
         if scene.solids.is_empty() && scene.breakables.is_empty() {
             return;
         }
-        let right = self.forward().cross(Vec3::Y).normalize_or_zero();
+        let right = (self.rot * Vec3::NEG_Z).cross(Vec3::Y).normalize_or_zero();
         let front = Vec3::Y.cross(right);
         let car = [right * 0.95, front * 2.2];
         // Recheck neighbours after pushing out at a corner. Bound the work
@@ -93,7 +106,8 @@ impl Vehicle {
                 let arm = -n * radius(car, n) + t * along;
                 let closing = -self.vel.dot(n) - arm.cross(n).y * self.rates.y;
                 let point = self.pos + arm;
-                self.damage(point, n, closing, events);
+                let scale = prop.as_ref().map_or(1., |(_, p)| resistance(p.kind).0);
+                self.damage(point, n, closing, scale, events);
                 if prop.is_some_and(|(index, p)| self.break_prop(index, p, closing, events)) {
                     continue;
                 }
@@ -109,12 +123,12 @@ impl Vehicle {
         }
     }
 
-    fn damage(&mut self, position: Vec3, n: Vec3, speed: f32, events: &mut Vec<Event>) {
+    fn damage(&mut self, position: Vec3, n: Vec3, speed: f32, scale: f32, events: &mut Vec<Event>) {
         if speed > 3. {
             events.push(Event::Crash { position, speed });
         }
         if speed > 6. {
-            let depth = (speed * 0.009).min(0.35);
+            let depth = (speed * 0.009).min(0.35) * scale;
             self.health = (self.health - depth).max(0.);
             if self.dents.len() < 24 {
                 self.dents.push(Dent {
@@ -149,11 +163,7 @@ impl Vehicle {
             position: p.position,
             velocity: self.vel,
         });
-        self.vel *= match p.kind {
-            PropKind::StreetLamp | PropKind::TrafficLight => 0.90,
-            PropKind::GlassPane | PropKind::Cone => 0.99,
-            _ => 0.96,
-        };
+        self.vel *= 1. - resistance(p.kind).1;
         true
     }
 
