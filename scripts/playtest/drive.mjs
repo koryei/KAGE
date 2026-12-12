@@ -25,6 +25,8 @@ const KEYS = {
   D: { code: "KeyD", key: "d", windowsVirtualKeyCode: 68 },
   R: { code: "KeyR", key: "r", windowsVirtualKeyCode: 82 },
   SPACE: { code: "Space", key: " ", windowsVirtualKeyCode: 32 },
+  E: { code: "KeyE", key: "e", windowsVirtualKeyCode: 69 },
+  T: { code: "KeyT", key: "t", windowsVirtualKeyCode: 84 },
 };
 
 const sleep = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000));
@@ -84,11 +86,35 @@ async function openChrome(profile, errors) {
   return { send, close: () => chrome.kill() };
 }
 
+/** The handful of numbers that say how a manoeuvre went. */
+function summarise(runs) {
+  const degrees = (radians) => Math.round(((radians * 180) / Math.PI) * 10) / 10;
+  const out = {};
+  for (const [name, samples] of Object.entries(runs)) {
+    if (!samples.length) continue;
+    const column = (key) => samples.map((s) => Number(s[key]) || 0);
+    out[name] = {
+      topKmh: Math.round(Math.max(...column("kmh"))),
+      endKmh: Math.round(column("kmh").at(-1)),
+      maxRollDegrees: degrees(Math.max(...column("roll").map(Math.abs))),
+      maxPitchDegrees: degrees(Math.max(...column("pitch").map(Math.abs))),
+      airborneSeconds: samples.filter((s) => s.airborne).length / 10,
+      highestMetres: Math.round(Math.max(...column("y")) * 10) / 10,
+      lowestHealth: Math.round(Math.min(...column("health")) * 100) / 100,
+      dents: Math.max(...column("dents")),
+      propsBroken: Math.max(...column("broken")),
+      physicsHz: Math.round(column("hz").at(-1)),
+    };
+  }
+  return out;
+}
+
 async function main() {
   await mkdir(outDir, { recursive: true });
   const profile = await mkdtemp(path.join(tmpdir(), "kage-playtest-"));
   const errors = [];
   const shots = [];
+  const runs = {};
   const { send, close } = await openChrome(profile, errors);
 
   const read = async (expression) =>
@@ -97,8 +123,9 @@ async function main() {
   const down = (...names) => Promise.all(names.map((n) => key("rawKeyDown", n)));
   const up = (...names) => Promise.all(names.map((n) => key("keyUp", n)));
 
-  const load = async (camera) => {
+  const load = async (camera, place) => {
     const url = new URL(gameUrl);
+    if (place) url.searchParams.set("at", place);
     if (camera) url.searchParams.set("cam", camera);
     await send("Page.navigate", { url: url.href });
     for (let tries = 0; tries < 100; tries++) {
@@ -109,6 +136,21 @@ async function main() {
       }
     }
     throw new Error(`the game never started drawing: ${errors.join(" | ")}`);
+  };
+
+  const telemetry = () =>
+    read("JSON.parse(document.body.dataset.telemetry || 'null')");
+
+  // Holds keys for a while, noting what the car did ten times a second.
+  const hold = async (run, keys, seconds) => {
+    const samples = (runs[run] ??= []);
+    await down(...keys);
+    for (let t = 0; t < seconds; t += 0.1) {
+      await sleep(0.1);
+      const now = await telemetry();
+      if (now) samples.push(now);
+    }
+    await up(...keys);
   };
 
   const shot = async (name, doing) => {
@@ -134,43 +176,55 @@ async function main() {
     }
 
     await load();
-    await shot("start", "parked, chase camera");
-
-    await down("W");
-    await sleep(3);
-    await shot("accelerating", "full throttle for 3 seconds");
-    await down("A");
-    await sleep(0.7);
-    await shot("turning", "full throttle, hard left for 0.7 seconds");
-    await up("W", "A");
-    await down("S");
-    await sleep(0.8);
+    await shot("start", "parked downtown, chase camera");
+    await hold("launch", ["W"], 4);
+    await shot("accelerating", "full throttle for 4 seconds");
+    await hold("brake", ["S"], 1.2);
     await shot("braking", "full brakes");
-    await up("S");
 
-    await down("R");
-    await up("R");
-    await sleep(1.5);
-    await down("W");
-    await sleep(2.5);
-    await down("A", "SPACE");
-    await sleep(0.8);
-    await shot("handbrake", "handbrake turn");
-    await up("W", "A", "SPACE");
+    await load(undefined, "spawn");
+    await hold("corner", ["W"], 2.5);
+    await hold("corner", ["W", "A"], 1);
+    await shot("turning", "hard left at speed");
+    await hold("handbrake", ["W", "A", "SPACE"], 1);
+    await shot("handbrake", "handbrake slide: look for smoke and skid marks");
 
-    await down("R");
-    await up("R");
-    await sleep(1.5);
-    await down("W");
-    await sleep(1.5);
-    await down("A");
-    await sleep(4);
-    await shot("crash", "steered into the buildings at speed and kept the throttle down");
-    await up("W", "A");
+    await load(undefined, "spawn");
+    await hold("crash", ["W"], 1.5);
+    await hold("crash", ["W", "A"], 4);
+    await shot("crash", "steered off the road into street furniture and buildings");
+
+    await load(undefined, "hills");
+    await shot("hills", "at the foot of the steep streets");
+    await hold("jump", ["W"], 5);
+    await shot("jump", "full throttle over the crests");
+    await hold("jump", ["W"], 1.5);
+    await shot("landing", "after the jump");
+
+    await load(undefined, "bridge");
+    await hold("bridge", ["W"], 3);
+    await shot("bridge", "driving on the suspension bridge");
+
+    await load(undefined, "runway");
+    await shot("runway", "coastal airfield with the parked jet");
+
+    await load(undefined, "helipad");
+    await shot("helipad", "car beside the helicopter");
+    await down("E");
+    await up("E");
+    await hold("flight", ["SPACE"], 8);
+    await hold("flight", ["W"], 3);
+    await shot("flying", "flying the helicopter");
+
+    await load(undefined, "spawn");
+    await down("T");
+    await up("T");
+    await sleep(0.5);
+    await shot("tuner", "live handling tuner open");
 
     await writeFile(
       path.join(outDir, "report.json"),
-      JSON.stringify({ shots, errors }, null, 2),
+      JSON.stringify({ shots, errors, summary: summarise(runs) }, null, 2),
     );
     console.log(`${shots.length} screenshots, ${errors.length} errors`);
   } finally {

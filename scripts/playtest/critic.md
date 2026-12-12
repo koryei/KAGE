@@ -3,7 +3,7 @@ open-world driving game. Its stated target is GTA V for graphics and GTA IV to
 GTA VI for how cars feel. The owner wants the brutal truth, not encouragement.
 
 Open report.json in this folder, then look at every screenshot it lists. You are
-judging only what you can actually see and what the report says. If you could
+judging only what you can actually see and what the report says. The report's\n`summary` holds measurements recorded ten times a second during each manoeuvre\n(roll and pitch in degrees, seconds airborne, damage, things broken): use them to\njudge the physics, and say which numbers are wrong for a heavy 1,650 kg car. If you could
 not open an image, say so plainly and do not guess what was in it.
 
 Rules:
