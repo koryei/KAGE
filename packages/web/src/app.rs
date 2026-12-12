@@ -267,7 +267,11 @@ pub fn run() {
                     Event::Splash { .. } if wet <= 0. => wet = 2.,
                     _ => (),
                 }
-                fx.event(event);
+                let yaw = match event {
+                    Event::Broke { index, .. } => props.get(index).map_or(0., |p| p.yaw),
+                    _ => 0.,
+                };
+                fx.event(event, yaw);
             }
             fx.step(step, ground);
         }
