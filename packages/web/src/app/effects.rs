@@ -1,4 +1,8 @@
+mod fallen;
+
 use super::*;
+use fallen::Fallen;
+use kage_assets::props;
 use kage_core::{
     mesh::{Material, Mesh},
     sim::PropKind,
@@ -42,6 +46,7 @@ struct Puff {
 }
 
 struct Chip {
+    kind: PropKind,
     p: Vec3,
     v: Vec3,
     angle: f32,
@@ -51,7 +56,10 @@ struct Chip {
 #[derive(Default)]
 pub struct Effects {
     chips: VecDeque<Chip>,
-    chip_id: Option<MeshId>,
+    chip_ids: Vec<(PropKind, MeshId)>,
+    fallen: Fallen,
+    /// Broken hydrants: where the water comes out and how long it has left.
+    jets: Vec<(Vec3, f32)>,
     smoke: VecDeque<Puff>,
     sprites: Vec<f32>,
     marks: Mesh,
@@ -82,7 +90,8 @@ impl Effects {
         });
     }
 
-    pub fn event(&mut self, event: Event) {
+    /// `yaw` is how the broken object was standing, so it falls from that pose.
+    pub fn event(&mut self, event: Event, yaw: f32) {
         match event {
             Event::Broke {
                 position,
@@ -90,17 +99,26 @@ impl Effects {
                 kind,
                 ..
             } => {
-                for _ in 0..9 {
-                    if self.chips.len() == 128 {
+                self.fallen.add(kind, position, velocity, yaw);
+                let pieces = if kind == PropKind::GlassPane { 28 } else { 9 };
+                for _ in 0..pieces {
+                    if self.chips.len() == 256 {
                         self.chips.pop_front();
                     }
+                    let spread = scatter();
                     self.chips.push_back(Chip {
-                        p: position + Vec3::Y * 0.5,
-                        v: velocity * 0.3 + scatter() * 6.,
+                        kind,
+                        p: position + Vec3::Y * (0.4 + spread.y),
+                        v: velocity * 0.3 + spread * 6.,
                         angle: 0.,
                         settled: false,
                     });
-                    self.puff(position, if kind == PropKind::Hydrant { 2 } else { 1 });
+                }
+                for _ in 0..9 {
+                    self.puff(position, 1);
+                }
+                if kind == PropKind::Hydrant {
+                    self.jets.push((position, 8.));
                 }
             }
             Event::Crash { position, .. } => {
@@ -118,6 +136,8 @@ impl Effects {
     }
 
     pub fn step(&mut self, dt: f32, ground: &dyn Ground) {
+        self.fallen.step(dt, ground);
+        self.spray(dt);
         for delay in &mut self.smoke_delay {
             *delay -= dt;
         }
@@ -136,9 +156,35 @@ impl Effects {
         }
         self.smoke.retain_mut(|s| {
             s.age += if s.kind == 3 { dt * 3. } else { dt };
+            // Water falls back down; smoke and sparks hang in the air.
+            if s.kind == 2 {
+                s.v.y -= 9.81 * dt;
+            }
             s.p += s.v * dt;
             s.age < 1.
         });
+    }
+
+    /// A fountain from each broken hydrant.
+    fn spray(&mut self, dt: f32) {
+        let mut outlets = Vec::new();
+        self.jets.retain_mut(|(at, left)| {
+            *left -= dt;
+            outlets.push(*at);
+            *left > 0.
+        });
+        for at in outlets {
+            let drift = scatter();
+            if self.smoke.len() == 256 {
+                self.smoke.pop_front();
+            }
+            self.smoke.push_back(Puff {
+                p: at + Vec3::Y * 0.4,
+                v: Vec3::new(drift.x * 2., 7. + drift.y, drift.z * 2.),
+                age: 0.,
+                kind: 2,
+            });
+        }
     }
 
     pub fn detach(&mut self) {
@@ -197,17 +243,16 @@ impl Effects {
         if let Some(id) = self.mark_id {
             items.push((id, Mat4::IDENTITY));
         }
-        let id = *self.chip_id.get_or_insert_with(|| {
-            let mut mesh = Mesh::default();
-            mesh.add_box(
-                Vec3::ZERO,
-                Vec3::new(0.19, 0.07, 0.11),
-                [0.23, 0.2, 0.18],
-                Material::Metal,
-            );
-            renderer.upload(&mesh).unwrap()
-        });
+        self.fallen.draw(renderer, items);
         for chip in &self.chips {
+            let id = match self.chip_ids.iter().find(|(kind, _)| *kind == chip.kind) {
+                Some((_, id)) => *id,
+                None => {
+                    let id = renderer.upload(&props::debris_mesh(chip.kind)).unwrap();
+                    self.chip_ids.push((chip.kind, id));
+                    id
+                }
+            };
             items.push((
                 id,
                 Mat4::from_translation(chip.p)
