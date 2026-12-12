@@ -1,6 +1,57 @@
 use glam::Vec3;
 use kage_physics::vehicle::{CarInput, Vehicle};
 
+use kage_core::sim::{Breakable, Contact, Event, FlatGround, Ground, PropKind, Scenery, Surface};
+
+struct Ramp;
+impl Ground for Ramp {
+    fn contact(&self, _: f32, z: f32) -> Contact {
+        let slope = if (-80.0..-60.0).contains(&z) { 0.14 } else { 0.0 };
+        Contact {
+            height: if z < -80.0 { 0.0 } else { (-60.0 - z).max(0.0) * slope },
+            normal: Vec3::new(0., 1., slope).normalize(),
+            surface: Surface::Asphalt,
+        }
+    }
+}
+
+#[test]
+fn launches_and_settles() {
+    let mut car = Vehicle::new(Vec3::ZERO, 0.);
+    let mut scene = Scenery { ground: &Ramp, solids: &[], breakables: &mut [] };
+    let mut flight = 0;
+    for _ in 0..600 {
+        car.drive(&GAS, DT, &mut scene);
+        if car.airborne() { flight += 1; }
+    }
+    assert!(flight > 10 && flight < 150);
+    assert!(!car.airborne() && car.velocity().y.abs() < 0.2);
+}
+
+#[test]
+fn lamp_then_wall() {
+    let mut car = Vehicle::new(Vec3::ZERO, 0.);
+    let mut props = [Breakable {
+        position: Vec3::NEG_Z * 20., kind: PropKind::StreetLamp,
+        half_extents: Vec3::new(0.1, 2., 0.1), yaw: 0., broken: false,
+    }];
+    let wall = [(Vec3::new(-10., 0., -41.), Vec3::new(10., 4., -40.))];
+    let mut scene = Scenery { ground: &FlatGround, solids: &wall, breakables: &mut props };
+    let mut broke = false;
+    let mut crashed = false;
+    for _ in 0..300 {
+        for event in car.drive(&GAS, DT, &mut scene) {
+            broke |= matches!(event, Event::Broke { index: 0, .. });
+            crashed |= matches!(event, Event::Crash { position, .. } if position.z < -39.);
+        }
+        assert!(car.position().z >= -37.85);
+    }
+    assert!(broke && crashed && props[0].broken);
+    assert!(!car.dents().is_empty() && car.health() < 1.);
+    car.repair();
+    assert!(car.dents().is_empty() && car.health() == 1.);
+}
+
 const DT: f32 = 1.0 / 60.0;
 const GAS: CarInput = CarInput {
     throttle: 1.0,
@@ -47,6 +98,7 @@ fn acceleration_and_top_speed() {
 fn stopping_distance() {
     let (mut car, _) = accelerate(100.0);
     let start = car.position();
+    let mut dive = 0.0_f32;
     for _ in 0..360 {
         car.step(
             &CarInput {
@@ -55,10 +107,12 @@ fn stopping_distance() {
             },
             DT,
         );
+        dive = dive.max((-car.forward().y).asin().to_degrees());
         if car.speed() < 0.1 {
             break;
         }
     }
+    assert!((2.0..4.0).contains(&dive), "dive {dive}");
     assert!(car.speed() < 0.1);
     assert!((33.0..55.0).contains(&start.distance(car.position())));
 }
@@ -124,7 +178,7 @@ fn random_controls_stay_finite() {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
         seed as f32 / u32::MAX as f32 * 2.0 - 1.0
     };
-    for _ in 0..1200 {
+    for _ in 0..1800 {
         let input = CarInput {
             throttle: random(),
             steer: random(),
