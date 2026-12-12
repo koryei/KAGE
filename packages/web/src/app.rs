@@ -301,6 +301,7 @@ pub fn run() {
         let (view, eye) = camera.view(
             (pos, yaw, velocity, flying),
             ground,
+            &boxes[..fixed],
             dt,
             w as f32 / h as f32,
         );
