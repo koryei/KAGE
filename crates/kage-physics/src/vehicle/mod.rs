@@ -1,11 +1,11 @@
 //! Flat-road chassis. Forces and moments use yaw-local axes, with small
 //! pitch and roll for suspension travel. Translation stays in world axes.
-mod crash;
+mod collision;
 #[cfg(test)]
-mod crash_tests;
+mod collision_tests;
+mod drivetrain;
 mod input;
-mod power;
-mod tyre;
+mod tyres;
 
 use glam::{Quat, Vec3};
 pub use input::CarInput;
@@ -35,7 +35,7 @@ pub struct Vehicle {
     rates: Vec3,
     steer: f32,
     wheels: [WheelState; 4],
-    engine: power::Engine,
+    engine: drivetrain::Engine,
 }
 
 // Contact patches relative to the slightly rearward mass centre.
@@ -55,7 +55,7 @@ impl Vehicle {
             rates: Vec3::ZERO,
             steer: 0.0,
             wheels: [WheelState::default(); 4],
-            engine: power::Engine::default(),
+            engine: drivetrain::Engine::default(),
         };
         car.suspension();
         car
@@ -160,7 +160,7 @@ impl Vehicle {
             w.steer_angle = if front { self.steer } else { 0.0 };
             let torque_force = if front { 0.0 } else { drive * 0.5 };
             let braking = brake * if front { 3920.0 } else { 2180.0 };
-            let f = tyre::contact(
+            let f = tyres::contact(
                 w,
                 velocity,
                 load,
