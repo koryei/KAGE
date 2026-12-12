@@ -2,6 +2,7 @@ pub const NAME: &str = "kage-core";
 
 pub mod fixed_step;
 pub mod mesh;
+pub mod sim;
 pub mod transform;
 
 #[cfg(test)]

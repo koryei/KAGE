@@ -19,6 +19,7 @@ pub enum Material {
     Metal,
     Glow,
     Foliage,
+    Water,
 }
 
 impl Material {
