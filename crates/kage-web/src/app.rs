@@ -3,21 +3,12 @@ use std::{cell::RefCell, collections::HashSet, rc::Rc};
 use glam::{Mat4, Vec3};
 use kage_core::fixed_step::FixedStep;
 use kage_physics::drive::{Car, CarInput};
-use kage_render::{follow_camera, BoxInstance, Renderer};
-use kage_world::{car_body, test_map, Block};
+use kage_render::Renderer;
+use kage_world::{car_body_mesh, city_mesh, wheel_mesh, WHEEL_OFFSETS, WHEEL_RADIUS};
 use wasm_bindgen::{closure::Closure, JsCast};
 use web_sys::{HtmlCanvasElement, KeyboardEvent, WebGl2RenderingContext, Window};
 
-fn boxes(blocks: Vec<Block>) -> Vec<BoxInstance> {
-    blocks
-        .into_iter()
-        .map(|b| BoxInstance {
-            center: b.center,
-            size: b.size,
-            color: b.color,
-        })
-        .collect()
-}
+mod camera;
 
 #[derive(Default)]
 struct Keys {
@@ -123,6 +114,8 @@ pub fn run() {
     let window = web_sys::window().unwrap();
     let document = window.document().unwrap();
     let hud = document.get_element_by_id("hud").unwrap();
+    let speed = document.get_element_by_id("speed").unwrap();
+    let counter = document.get_element_by_id("fps").unwrap();
     let canvas: HtmlCanvasElement = document
         .get_element_by_id("game")
         .unwrap()
@@ -140,11 +133,14 @@ pub fn run() {
         return;
     };
     let mut renderer = Renderer::new(glow::Context::from_webgl2_context(context)).unwrap();
-    let map = renderer.upload(&boxes(test_map())).unwrap();
-    let body = renderer.upload(&boxes(car_body())).unwrap();
+    let map = renderer.upload(&city_mesh()).unwrap();
+    let body = renderer.upload(&car_body_mesh()).unwrap();
+    let wheel = renderer.upload(&wheel_mesh()).unwrap();
     let keys = keyboard(&window);
     let mut car = Car::new(Vec3::ZERO, 0.0);
-    let mut camera_yaw = 0.0;
+    let mut camera = camera::Camera::new(&window);
+    let mut steer = 0.0_f32;
+    let mut spin = 0.0_f32;
     let mut clock = FixedStep::new(1.0 / 120.0, 16);
     let mut previous = None;
     let mut fps = 0.0;
@@ -154,23 +150,42 @@ pub fn run() {
         let mut keys = keys.borrow_mut();
         if std::mem::take(&mut keys.reset) {
             car = Car::new(Vec3::ZERO, 0.0);
-            camera_yaw = 0.0;
+            camera.reset();
+            steer = 0.0;
+            spin = 0.0;
         }
         let input = keys.input();
         for _ in 0..clock.advance(dt) {
+            let start = car.position;
             car.step(&input, clock.step_seconds());
+            let travel = car.position - start;
+            let direction = travel.dot(car.forward()).signum();
+            spin -= direction * travel.length() / WHEEL_RADIUS;
         }
+        steer += (input.steer * 0.5 - steer) * (1.0 - (-12.0 * dt).exp());
 
-        // Follow the shortest turn, even when yaw crosses a full circle.
-        let turn = car.yaw - camera_yaw;
-        camera_yaw += turn.sin().atan2(turn.cos()) * (1.0 - (-7.0 * dt).exp());
         let (w, h) = resize(&canvas, &window);
-        let (view, eye) = follow_camera(car.position, camera_yaw, w as f32 / h as f32);
-        let model = Mat4::from_translation(car.position)
-            * Mat4::from_rotation_y(car.yaw)
-            * Mat4::from_rotation_z(car.roll)
-            * Mat4::from_rotation_x(car.pitch);
-        renderer.draw(&[(map, Mat4::IDENTITY), (body, model)], view, eye, w, h);
+        let (view, eye) = camera.view(&car, dt, w as f32 / h as f32);
+        let chassis = Mat4::from_translation(car.position) * Mat4::from_rotation_y(car.yaw);
+        let model = chassis * Mat4::from_rotation_z(car.roll) * Mat4::from_rotation_x(car.pitch);
+        // Keep the tyres on the road while the body leans.
+        let wheels = WHEEL_OFFSETS.map(|offset| {
+            let angle = if offset.z < 0.0 { steer } else { 0.0 };
+            let transform = chassis
+                * Mat4::from_translation(offset)
+                * Mat4::from_rotation_y(angle)
+                * Mat4::from_rotation_x(spin);
+            (wheel, transform)
+        });
+        let items = [
+            (map, Mat4::IDENTITY),
+            (body, model),
+            wheels[0],
+            wheels[1],
+            wheels[2],
+            wheels[3],
+        ];
+        renderer.draw(&items, view, eye, car.position, w, h);
 
         if dt > 0.0 {
             fps = if fps == 0.0 {
@@ -179,9 +194,7 @@ pub fn run() {
                 fps * 0.9 + 0.1 / dt
             };
         }
-        hud.set_text_content(Some(&format!(
-            "{:.0} km/h   {fps:.0} FPS\nW/S or ↑/↓ drive • A/D or ←/→ steer\nSpace handbrake • R reset",
-            car.speed() * 3.6
-        )));
+        speed.set_text_content(Some(&format!("{:.0}", car.speed() * 3.6)));
+        counter.set_text_content(Some(&format!("{fps:.0} FPS")));
     });
 }
