@@ -1,52 +1,25 @@
-use super::*;
-use kage_core::sim::Surface;
+use glam::Vec3;
+use kage_core::sim::Ground;
+use kage_world as world;
+use std::f32::consts::FRAC_PI_2;
 
 pub fn beside(ground: &dyn Ground, pad: Vec3) -> Vec3 {
     let x = pad.x + 5.;
     Vec3::new(x, ground.contact(x, pad.z).height, pad.z)
 }
 
-// Locate the high road, a water crossing and the widest paved strip near the jet.
+/// Named places to start from (`?at=hills`), each facing the thing it is named for.
+/// A yaw of 0 looks towards -Z; a quarter turn to the right looks towards +X.
 pub fn points(ground: &dyn Ground) -> [(&'static str, Vec3, f32); 5] {
-    let spawn = (world::SPAWN, world::SPAWN_YAW);
-    let mut hills = spawn;
-    let mut bridge = spawn;
-    let mut runway = spawn;
-    let mut best = f32::NEG_INFINITY;
-    let mut span = 0;
-    for x in (-1200..=1200).step_by(10) {
-        for z in (-1200..=1200).step_by(10) {
-            let (x,z) = (x as f32, z as f32);
-            let c = ground.contact(x,z);
-            if c.surface != Surface::Asphalt { continue; }
-            let p = Vec3::new(x,c.height,z);
-            let surface = |v: Vec3| ground.contact(v.x,v.z).surface;
-            for (along, across, yaw) in [(Vec3::Z,Vec3::X,0.), (Vec3::X,Vec3::Z,std::f32::consts::FRAC_PI_2)] {
-                let road = |v: Vec3| surface(p + v) == Surface::Asphalt && surface(p - v) == Surface::Asphalt;
-                if !road(along * 12.) || !road(across * 2.) { continue; }
-                if p.y > hills.0.y { hills = (p,yaw); }
-                let water = |v: Vec3| surface(p + v) == Surface::Water && surface(p - v) == Surface::Water;
-                let width = [16.,30.,50.].into_iter().filter(|d| water(across * *d)).count();
-                if width > span {
-                    span = width;
-                    bridge = (p,yaw);
-                }
-                let distance = p.distance(world::JET_PARKING);
-                if !(30.0..700.).contains(&distance) || !road(across * 9.) { continue; }
-                let length = (1..=15).take_while(|i| road(along * (*i as f32 * 25.))).count();
-                let score = length as f32 * 100. - distance;
-                if score > best {
-                    best = score;
-                    runway = (p,yaw);
-                }
-            }
-        }
-    }
+    let on_ground = |x: f32, z: f32| Vec3::new(x, ground.contact(x, z).height, z);
     [
-        ("spawn", spawn.0, spawn.1),
-        ("hills", hills.0, hills.1),
-        ("bridge", bridge.0, bridge.1),
-        ("runway", runway.0, runway.1),
+        ("spawn", world::SPAWN, world::SPAWN_YAW),
+        // The foot of the steep street, looking up it.
+        ("hills", on_ground(2., -112.), 0.),
+        // The city end of the bridge, looking across the water.
+        ("bridge", on_ground(212., 3.5), -FRAC_PI_2),
+        // The south end of the runway, looking up at the parked jet.
+        ("runway", on_ground(-418., 90.), 0.),
         ("helipad", beside(ground, world::HELIPAD), 0.),
     ]
 }
