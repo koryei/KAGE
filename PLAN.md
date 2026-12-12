@@ -54,7 +54,7 @@ to avoid clashing with other projects; folders stay plain.)
 | Choice | Why |
 |---|---|
 | Rust to WebAssembly | One codebase for browser now and native later; fast. |
-| `wgpu` (WebGPU in Chrome) | Modern GPU features (compute, HDR formats). WebGPU needs Chrome 113+; the Mac is fine. |
+| `wgpu` (WebGPU in Chrome, WebGL 2 as a fallback) | Modern GPU features where available (compute, HDR formats). WebGPU needs Chrome 113+; the Mac is fine. Section 10 proposes making WebGL 2 the main target. |
 | WGSL shaders, checked with `naga` in tests | Agents cannot see output, but they *can* run a shader validator. This catches most shader bugs without a GPU. |
 | `rapier3d` for rigid bodies, our own vehicle code on top | Rapier is proven and compiles to WASM. The car's feel is our own tuning code, not a library default. |
 | `trunk` + `wasm-bindgen` | Standard Rust-to-browser build. |
@@ -152,3 +152,23 @@ Same method as Orchid: small tickets, each with a one-line pass/fail command
 Phase 2, only after G1 passes: the satirical tech-hustle city (working names
 Bay Vareno or "San Francisco"-style; Incubator instead of Y Combinator, and so
 on), missions, traffic and pedestrians, model-modding tools, audio.
+
+## 10. Lessons from a reference demo (Afterlight)
+
+On 2026-12-12 the developer Thomas Ricouard published *Afterlight*, a photorealistic browser demo built with GPT-6.3 Astra (thread: <https://x.com/Dimillian/status/2131676819099361417>). It is an inspiration, not something we copy: we read how it was made and take the ideas that fit KAGE.
+
+What the thread says about how it was made:
+- A custom engine. three.js supplied only base parts (camera, GPU buffers). A C++ path tracer baked multi-bounce diffuse global illumination; GLSL did material shading and the lighting model; the HDR and the volumetric lighting were custom.
+- **Hybrid lighting.** The slow part (diffuse bounce light) is baked ahead of time into lightmaps and volumetric light probes. The fast part is real time: direct sunlight, soft filtered shadows from a cached shadow map, screen-space ambient occlusion, ray-marched light shafts, planar reflections for water and wet tiles, and HDR with automatic exposure.
+- "Proper lighting and materials is 80% of a breathtaking picture."
+- Assets: image-generated texture maps with wear, tears and noise added in code; all models built in code, with no modelling tool.
+- It was one long (about three hours) agent session with a person steering for more detail, and the agent used browser captures to judge its own lighting. It runs on a phone, because it uses WebGL.
+
+What we take from it:
+1. **Bake the expensive light, compute the rest live.** For the test map, a Rust baker program (run offline) writes irradiance lightmaps and light probes for a few times of day. At run time the game adds direct sun, soft shadows, ambient occlusion, light shafts, wet-road and water reflections, and HDR exposure. This gets a much richer look than live-only effects at the same speed. A fully dynamic time of day would need re-baking or a cheaper fallback; for Phase 1 a handful of baked times of day with blending is enough.
+2. **Put eyes in the loop.** Ticket-by-ticket agents cannot see the screen, which is the main weakness of our plan. We add a `shots` tool that renders fixed camera views to PNG files (a "camera tour"), so someone with vision can compare before and after for every lighting or material change. Those images can also be posted to the project's Discord feed so progress is visible at a glance.
+3. **Make assets in code first.** Procedural models and procedural wear and grime on top of CC0 textures, instead of waiting for hand-made art.
+4. **Allow longer, steered runs for the look.** Lighting and material work is where a few bigger runs with visual feedback beat many tiny blind tickets. Physics and tooling stay as small, testable tickets.
+5. **Consider WebGL 2 as the main target.** It runs on almost every device, including phones; WebGPU can be added later. The Rust renderer can target WebGL 2 through wgpu. This costs us compute shaders, so ambient occlusion and light shafts are written as ordinary fragment passes.
+
+These changes are proposals until the maintainer confirms them. Sections 4 and 5 are updated to match once they are.
