@@ -36,10 +36,29 @@ pub fn lot(m: &mut Mesh, solids: &mut Vec<Bounds>, lot: Lot) {
         m,
         at(mid + 0.45, 1.9, 0.),
         size(depth - 0.9, 3.8, w),
-        DARK,
-        Matte,
+        wall,
+        Facade,
     );
     solids.push(bounds(m, start));
+    // Wrap the service walls in a stone base and frame the rear entry.
+    block(
+        m,
+        at(mid + 0.45, 0.26, 0.),
+        size(depth - 0.78, 0.52, w + 0.16),
+        STONE,
+        Matte,
+    );
+    block(m, at(depth, 1.36, 0.), size(0.2, 2.72, 1.8), fabric, Metal);
+    block(m, at(depth + 0.14, 2.8, 0.), size(0.5, 0.16, 2.2), WHITE, Matte);
+    for d in [-1., 1.] {
+        block(
+            m,
+            at(depth - 0.4, 1.9, d * (w * 0.5 + 0.08)),
+            size(0.16, 3.8, 0.16),
+            SILVER,
+            Metal,
+        );
+    }
     // Display plinths stop short of the entry; the door is on the back plane.
     for d in [-1., 1.] {
         let span = w * 0.5 - 1.;
@@ -149,21 +168,30 @@ pub fn lot(m: &mut Mesh, solids: &mut Vec<Bounds>, lot: Lot) {
         WHITE,
         Matte,
     );
+    let inset = 2. + style as f32;
     block(
         m,
         at(mid, (roof + h) * 0.5, 0.),
-        size(depth - 3., h - roof, w - 3.),
+        size(depth - inset, h - roof, w - inset),
         wall,
         Facade,
     );
     block(
         m,
         at(mid, h, 0.),
-        size(depth - 2., 0.34, w - 2.),
+        size(depth - inset + 1., 0.34, w - inset + 1.),
         STONE,
         Matte,
     );
     block(m, at(mid, h + 0.93, 0.), size(5., 1.8, 4.), STONE, Metal);
+    if style == 0 {
+        let wood = [0.39, 0.21, 0.12];
+        let tank = at(mid, h + 3.3, 0.);
+        m.add_cylinder(tank, Vec3::Y, 1.7, 3., 12, wood, Matte);
+        for rise in [-1.2, 0., 1.2, 1.5] {
+            m.add_cylinder(tank + Vec3::Y * rise, Vec3::Y, 1.76, 0.1, 12, DARK, Metal);
+        }
+    }
     if !close {
         return;
     }
@@ -216,7 +244,27 @@ pub fn lot(m: &mut Mesh, solids: &mut Vec<Bounds>, lot: Lot) {
             );
         }
         if style == 2 && floor <= 3 {
-            let z = if floor % 2 == 0 { -3. } else { 3. };
+            let z = 3.;
+            if floor > 1 {
+                for side in [-0.38, 0.38] {
+                    block(
+                        m,
+                        at(-1.48, y - 1., z + side),
+                        size(0.08, 3.2, 0.08),
+                        DARK,
+                        Metal,
+                    );
+                }
+                for step in 0..8 {
+                    block(
+                        m,
+                        at(-1.48, y - 2.5 + step as f32 * 0.4, z),
+                        size(0.07, 0.07, 0.76),
+                        DARK,
+                        Metal,
+                    );
+                }
+            }
             block(
                 m,
                 at(-0.66, y + 0.54, z),
