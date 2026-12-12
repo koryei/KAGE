@@ -1,7 +1,7 @@
 use glam::{Mat4, Vec3};
 
 mod renderer;
-pub use renderer::{MeshId, Renderer};
+pub use renderer::{MeshId, Particle, Renderer};
 
 pub const NAME: &str = "kage-render";
 

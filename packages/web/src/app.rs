@@ -5,7 +5,7 @@ use kage_assets::vehicles::sports_car::{car_body_mesh, wheel_mesh};
 use kage_core::fixed_step::FixedStep;
 use kage_physics::vehicle::{CarInput, Vehicle};
 use kage_render::Renderer;
-use kage_world::{city_colliders, city_mesh};
+use kage_world::{colliders as city_colliders, static_mesh as city_mesh};
 use wasm_bindgen::{closure::Closure, JsCast};
 use web_sys::{HtmlCanvasElement, KeyboardEvent, WebGl2RenderingContext, Window};
 
@@ -181,7 +181,16 @@ pub fn run() {
             wheels[2],
             wheels[3],
         ];
-        renderer.draw(&items, view, eye, car.position(), w, h);
+        renderer.draw(
+            &items,
+            &[],
+            view,
+            eye,
+            car.position(),
+            (now * 0.001) as f32,
+            w,
+            h,
+        );
 
         if dt > 0.0 {
             fps = if fps == 0.0 {

@@ -1,6 +1,10 @@
-//! The test map: a sunset street built from the models in `kage-assets`.
+//! The map and the life in it.
 
-mod city;
+pub mod life;
+mod map;
 
 pub const NAME: &str = "kage-world";
-pub use city::{city_colliders, city_mesh};
+pub use map::{
+    breakables, colliders, sidewalk_routes, static_mesh, terrain, traffic_routes, Terrain, HELIPAD,
+    JET_PARKING, SPAWN, SPAWN_YAW,
+};
