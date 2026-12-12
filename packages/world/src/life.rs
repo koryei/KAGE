@@ -167,11 +167,13 @@ impl Life {
                     target = target.min((gap - 7.0).max(0.0));
                 }
             }
-            for point in std::iter::once(player).chain(self.crowd.actors.iter().map(|p| p.position))
-            {
+            // The player's car may be sitting across the lane, so it is watched
+            // for much further to the side than somebody on foot.
+            let people = self.crowd.actors.iter().map(|p| (p.position, 2.1));
+            for (point, beside) in std::iter::once((player, 3.4)).chain(people) {
                 let delta = horizontal(point - pos);
                 let ahead = dir.dot(delta);
-                if ahead >= 0.0 && dir.cross(delta).y.abs() < 2.1 {
+                if ahead >= 0.0 && dir.cross(delta).y.abs() < beside {
                     target = target.min(((ahead - 4.5) * 1.6).max(0.0));
                 }
             }
