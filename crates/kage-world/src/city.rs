@@ -8,7 +8,31 @@ fn random(seed: &mut u32) -> f32 {
     (*seed >> 8) as f32 / 16777216.
 }
 
+mod palm;
+use palm::palm;
+
 pub fn city_mesh() -> Mesh {
+    build().0
+}
+
+type Bounds = (Vec3, Vec3);
+
+pub fn city_colliders() -> Vec<(Vec3, Vec3)> {
+    build().1
+}
+
+// Measure only the solid parts, excluding crowns and overhead fixtures.
+fn bounds(mesh: &Mesh, start: usize) -> Bounds {
+    let vertices = &mesh.vertices[start..];
+    let first = Vec3::from_array(vertices[0].position);
+    vertices.iter().fold((first, first), |(lo, hi), vertex| {
+        let p = Vec3::from_array(vertex.position);
+        (lo.min(p), hi.max(p))
+    })
+}
+
+fn build() -> (Mesh, Vec<Bounds>) {
+    let mut solids = Vec::new();
     let mut m = Mesh::default();
     let mut seed = 93;
     m.add_box(
@@ -28,6 +52,14 @@ pub fn city_mesh() -> Mesh {
             v(side * 179., 0.01, 0.),
             v(342., 0.02, 16.),
             [0.084, 0.087, 0.099],
+            Asphalt,
+        );
+    }
+    for (x, z, w, l) in [(4., -5., 2., 3.), (-5., 2., 3., 1.2), (5., 14., 1., 4.)] {
+        m.add_box(
+            v(x, 0.021, z),
+            v(w, 0.006, l),
+            [0.033, 0.039, 0.052],
             Asphalt,
         );
     }
@@ -68,9 +100,11 @@ pub fn city_mesh() -> Mesh {
                 );
                 for i in 0..19 {
                     let z = 17. + 18. * i as f32;
-                    palm(&mut m, at(10., 0.16, z), &mut seed);
+                    solids.push(palm(&mut m, at(10., 0.16, z), &mut seed));
                     if i % 2 == 0 {
+                        let start = m.vertices.len();
                         m.add_box(at(9., 2.96, z + 6.), axis(0.14, 5.6, 0.14), DARK, Metal);
+                        solids.push(bounds(&m, start));
                         m.add_box(at(8.65, 5.8, z + 6.), axis(0.98, 0.14, 0.33), DARK, Metal);
                         m.add_box(
                             at(8.42, 5.71, z + 6.),
@@ -81,9 +115,12 @@ pub fn city_mesh() -> Mesh {
                     }
                 }
                 for z in [9., 11., 13.] {
+                    let start = m.vertices.len();
                     m.add_cylinder(at(8.7, 0.59, z), Vec3::Y, 0.105, 0.86, 10, DARK, Metal);
+                    solids.push(bounds(&m, start));
                 }
                 for z in [29., 65.] {
+                    let start = m.vertices.len();
                     m.add_box(
                         at(11., 0.62, z),
                         axis(0.65, 0.1, 2.),
@@ -99,6 +136,7 @@ pub fn city_mesh() -> Mesh {
                     for d in [-0.76, 0.76] {
                         m.add_box(at(11., 0.38, z + d), axis(0.45, 0.44, 0.1), DARK, Metal);
                     }
+                    solids.push(bounds(&m, start));
                 }
                 for i in 0..13 {
                     // Stagger the two rows to keep the corner lots separate.
@@ -115,7 +153,20 @@ pub fn city_mesh() -> Mesh {
                         [0.68, 0.45, 0.39],
                     ][(random(&mut seed) * 5.) as usize];
                     let mid = x + depth * 0.5;
-                    m.add_box(at(mid, h * 0.35, z), axis(depth, h * 0.7, w), wall, Facade);
+                    let start = m.vertices.len();
+                    m.add_box(
+                        at(mid + 0.35, 1.9, z),
+                        axis(depth - 0.7, 3.8, w),
+                        DARK,
+                        Matte,
+                    );
+                    let upper = h * 0.7 - 3.8;
+                    m.add_box(
+                        at(mid, 3.8 + upper * 0.5, z),
+                        axis(depth, upper, w),
+                        wall,
+                        Facade,
+                    );
                     m.add_box(
                         at(mid, h * 0.7, z),
                         axis(depth + 0.5, 0.33, w + 0.5),
@@ -130,60 +181,88 @@ pub fn city_mesh() -> Mesh {
                     );
                     m.add_box(at(mid, h, z), axis(depth - 2., 0.34, w - 2.), STONE, Matte);
                     m.add_box(at(mid, h + 0.93, z), axis(5., 1.8, 4.), STONE, Metal);
-                    m.add_box(
-                        at(x - 0.1, 1.78, z),
-                        axis(0.24, 3., w - 1.),
-                        [0.09, 0.21, 0.25],
-                        Glass,
-                    );
-                    m.add_box(at(x - 0.55, 3.53, z), axis(1.6, 0.26, w), WHITE, Matte);
-                    for j in -2..=2 {
+                    solids.push(bounds(&m, start));
+                    for d in [-3., 3.] {
                         m.add_box(
-                            at(x - 0.21, 1.8, z + j as f32 * (w - 1.) * 0.25),
-                            axis(0.23, 3.3, 0.26),
-                            STONE,
-                            Matte,
+                            at(mid + d, h + 0.8, z + d),
+                            axis(1.1, 1.4, 1.6),
+                            DARK,
+                            Metal,
+                        );
+                        m.add_box(
+                            at(mid + d, h + 1.6, z + d),
+                            axis(1.4, 0.2, 1.9),
+                            SILVER,
+                            Metal,
                         );
                     }
+                    m.add_box(
+                        at(mid, 3.85, z),
+                        axis(depth + 0.6, 0.24, w + 0.3),
+                        WHITE,
+                        Matte,
+                    );
+                    for y in (9..(h * 0.7) as usize).step_by(7) {
+                        m.add_box(at(x, y as f32, z), axis(0.6, 0.18, w), STONE, Matte);
+                    }
+                    let fabric = [
+                        [0.68, 0.12, 0.08],
+                        [0.04, 0.38, 0.36],
+                        [0.92, 0.52, 0.12],
+                        [0.15, 0.23, 0.48],
+                    ][i % 4];
+                    m.add_box(
+                        at(x + 0.62, 1.5, z),
+                        axis(0.18, 2.6, w - 0.6),
+                        [0.06, 0.16, 0.2],
+                        Glass,
+                    );
+                    for j in -3..=3 {
+                        let offset = j as f32 * (w - 0.6) / 6.;
+                        if j != 0 {
+                            m.add_box(
+                                at(x + 0.5, 1.5, z + offset),
+                                axis(0.2, 2.7, 0.14),
+                                SILVER,
+                                Metal,
+                            );
+                        }
+                    }
+                    for y in [0.24, 2.8] {
+                        m.add_box(at(x + 0.5, y, z), axis(0.2, 0.14, w), SILVER, Metal);
+                    }
+                    m.add_box(at(x + 0.38, 1.36, z), axis(0.2, 2.4, 1.6), SILVER, Metal);
+                    m.add_box(
+                        at(x + 0.26, 1.4, z),
+                        axis(0.08, 2.1, 1.38),
+                        [0.1, 0.24, 0.29],
+                        Glass,
+                    );
+                    m.add_box(
+                        at(x + 0.17, 1.2, z + 0.53),
+                        axis(0.12, 0.55, 0.06),
+                        DARK,
+                        Metal,
+                    );
+                    m.add_box(at(x - 0.25, 2.94, z), axis(1.9, 0.16, w), fabric, Matte);
+                    m.add_box(at(x - 1.15, 2.8, z), axis(0.12, 0.28, w), fabric, Matte);
+                    m.add_box(at(x, 3.38, z), axis(1.5, 0.62, 5.), DARK, Metal);
+                    m.add_box(at(x - 0.76, 3.38, z), axis(0.06, 0.48, 4.8), WHITE, Matte);
                 }
             }
         }
     }
-    m
+    (m, solids)
 }
 
-fn palm(m: &mut Mesh, base: Vec3, seed: &mut u32) {
-    let height = 5. + 3. * random(seed);
-    let phase = TAU * random(seed);
-    let lean = v(phase.cos(), 0., phase.sin()) * 0.73;
-    let center = |t: f32| base + Vec3::Y * (height * t) + lean * (t * t);
-    let rings: Vec<Vec<Vec3>> = (0..5)
-        .map(|i| {
-            let t = i as f32 * 0.25;
-            (0..7)
-                .map(|j| {
-                    let (a, b) = (TAU * j as f32 / 7.).sin_cos();
-                    center(t) + v(a, 0., b) * (0.23 - 0.12 * t)
-                })
-                .collect()
-        })
-        .collect();
-    m.add_loft(&rings, [0.32, 0.17, 0.085], Matte, true);
-    for j in 0..11 {
-        let (a, b) = (phase + j as f32 * 2.4).sin_cos();
-        let reach = v(a, 0., b) * (1.65 + 0.91 * random(seed));
-        let lift = 1.7 + 2. * random(seed);
-        let edge = |t: f32| {
-            let p = center(1.) + reach * t + Vec3::Y * (lift * t - 3. * t * t);
-            let w = v(b, 0., -a) * (0.028 + 1.26 * t * (1. - t));
-            (p - w, p + w)
-        };
-        let green = [0.075, 0.22 + 0.15 * random(seed), 0.065];
-        for i in 0..4 {
-            let (l, r) = edge(i as f32 * 0.25);
-            let (u, w) = edge((i + 1) as f32 * 0.25);
-            m.push_quad(l, r, w, u, green, Foliage);
-            m.push_quad(u, w, r, l, green, Foliage);
-        }
+#[test]
+fn city_limits() {
+    let boxes = city_colliders();
+    assert!(!boxes.is_empty());
+    for (lo, hi) in boxes {
+        assert!(lo.cmplt(hi).all());
+        assert!(hi.x <= -7. || lo.x >= 7.);
+        assert!(hi.z <= -7. || lo.z >= 7.);
     }
+    assert!(city_mesh().vertices.len() < 350_000);
 }
