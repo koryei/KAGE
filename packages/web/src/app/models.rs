@@ -1,0 +1,94 @@
+use super::*;
+use kage_assets::{aircraft::helicopter as craft, people, props, vehicles::wayno};
+use kage_core::{mesh::Mesh, sim::{dented, Breakable, PropKind}};
+use kage_render::MeshId;
+
+type Items = Vec<(MeshId, Mat4)>;
+
+pub struct Models {
+    map: MeshId,
+    pristine: Mesh,
+    body: MeshId,
+    dents: usize,
+    wheel: MeshId,
+    heli: MeshId,
+    rotor: MeshId,
+    tail: MeshId,
+    traffic: MeshId,
+    lidar: MeshId,
+    people: Vec<MeshId>,
+    props: Vec<(PropKind, MeshId)>,
+}
+
+impl Models {
+    pub fn new(renderer: &mut Renderer) -> Self {
+        use PropKind::*;
+        let mut upload = |mesh: &Mesh| renderer.upload(mesh).unwrap();
+        let pristine = car_body_mesh();
+        let mut walkers = Vec::new();
+        for variant in 0..people::VARIANTS {
+            for pose in 0..people::POSES {
+                walkers.push(upload(&people::mesh(variant, pose)));
+            }
+        }
+        let kinds = [StreetLamp, Hydrant, GlassPane, Bench, Bin, Cone, TrafficLight];
+        Self {
+            map: upload(&world::static_mesh()),
+            body: upload(&pristine),
+            pristine,
+            dents: 0,
+            wheel: upload(&wheel_mesh()),
+            heli: upload(&craft::body_mesh()),
+            rotor: upload(&craft::rotor_mesh()),
+            tail: upload(&craft::tail_rotor_mesh()),
+            traffic: upload(&wayno::body_mesh()),
+            lidar: upload(&wayno::lidar_mesh()),
+            people: walkers,
+            props: kinds.into_iter().map(|kind| (kind, upload(&props::mesh(kind)))).collect(),
+        }
+    }
+
+    pub fn player(&mut self, renderer: &mut Renderer, items: &mut Items, car: &Vehicle, heli: &Helicopter) {
+        if self.dents != car.dents().len() {
+            self.dents = car.dents().len();
+            let _ = renderer.update(self.body, &dented(&self.pristine, car.dents()));
+        }
+        items.push((self.map, Mat4::IDENTITY));
+        items.push((self.body, Mat4::from_rotation_translation(car.orientation(), car.position())));
+        for wheel in car.wheels() {
+            let transform = Mat4::from_translation(wheel.centre)
+                * Mat4::from_rotation_y(car.yaw() + wheel.steer_angle)
+                * Mat4::from_rotation_x(-wheel.spin_angle);
+            items.push((self.wheel, transform));
+        }
+        let base = Mat4::from_rotation_translation(heli.orientation(), heli.position());
+        let angle = heli.rotor_angle();
+        items.push((self.heli, base));
+        items.push((self.rotor, base * Mat4::from_translation(craft::ROTOR_OFFSET) * Mat4::from_rotation_y(angle)));
+        items.push((self.tail, base * Mat4::from_translation(craft::TAIL_ROTOR_OFFSET) * Mat4::from_rotation_x(angle * 4.)));
+    }
+
+    pub fn street(&self, items: &mut Items, life: &Life, props: &[Breakable], pos: Vec3, time: f32) {
+        let place = |p, yaw| Mat4::from_translation(p) * Mat4::from_rotation_y(yaw);
+        for prop in props {
+            if !prop.broken && prop.position.distance_squared(pos) <= 90_000. {
+                let id = self.props.iter().find(|(kind, _)| *kind == prop.kind).unwrap().1;
+                items.push((id, place(prop.position, prop.yaw)));
+            }
+        }
+        for car in life.cars() {
+            if car.position.distance_squared(pos) <= 40_000. {
+                let base = place(car.position, car.yaw);
+                items.push((self.traffic, base));
+                items.push((self.lidar, base * place(wayno::LIDAR_OFFSET, time * 12.)));
+            }
+        }
+        for person in life.people() {
+            if person.position.distance_squared(pos) <= 40_000. {
+                let pose = (person.phase * 2.) as usize % people::POSES;
+                let index = person.variant % people::VARIANTS * people::POSES + pose;
+                items.push((self.people[index], place(person.position, person.yaw)));
+            }
+        }
+    }
+}
