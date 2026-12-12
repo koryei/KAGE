@@ -32,4 +32,4 @@ packages/web/       the browser shell and debug panel
 
 ## Contributing and licence
 
-A licence has not been chosen yet; it will be added before the first public demo. Only free-to-use (CC0 or clearly licensed) assets belong here. See [`CLAUDE.md`](CLAUDE.md) for the project rules.
+KAGE is licensed under the [Apache License 2.0](LICENSE). Only free-to-use (CC0 or clearly licensed) assets belong here, and each keeps its own licence. See [`CLAUDE.md`](CLAUDE.md) for the project rules.
