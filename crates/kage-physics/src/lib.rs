@@ -1,5 +1,7 @@
 pub const NAME: &str = "kage-physics";
 
+pub mod body;
+
 #[cfg(test)]
 mod tests {
     use super::NAME;
