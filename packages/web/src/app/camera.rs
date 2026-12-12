@@ -33,7 +33,13 @@ impl Camera {
         self.yaw = 0.0;
     }
 
-    pub fn view(&mut self, (pos, yaw, speed, flying): (Vec3, f32, f32, bool), ground: &dyn Ground, dt: f32, aspect: f32) -> (Mat4, Vec3) {
+    pub fn view(
+        &mut self,
+        (pos, yaw, speed, flying): (Vec3, f32, f32, bool),
+        ground: &dyn Ground,
+        dt: f32,
+        aspect: f32,
+    ) -> (Mat4, Vec3) {
         let forward = Vec3::new(-yaw.sin(), 0., -yaw.cos());
         let center = pos + Vec3::Y * 0.8;
         let low = pos + Vec3::Y * 1.4;
@@ -49,7 +55,9 @@ impl Camera {
                 self.anchor = pos + (self.anchor - pos).clamp_length_max(1.2);
                 let speed = (speed / 45.0).min(1.0);
                 let back = Vec3::new(self.yaw.sin(), 0.0, self.yaw.cos());
-                let eye = self.anchor + back * (if flying { 16. } else { 6.2 + speed }) + Vec3::Y * if flying { 5. } else { 1.75 };
+                let eye = self.anchor
+                    + back * (if flying { 16. } else { 6.2 + speed })
+                    + Vec3::Y * if flying { 5. } else { 1.75 };
                 (eye, center, 60.0 + speed * 6.0)
             }
         };
