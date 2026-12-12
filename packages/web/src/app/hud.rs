@@ -111,7 +111,15 @@ impl Hud {
         }
     }
 
-    pub fn draw(&mut self, car: &Vehicle, heli: &Helicopter, flying: bool, life: &Life, now: f64) {
+    pub fn draw(
+        &mut self,
+        car: &Vehicle,
+        heli: &Helicopter,
+        altitude: Option<f32>,
+        life: &Life,
+        now: f64,
+    ) {
+        let flying = altitude.is_some();
         self.feed.retain(|(until, _)| *until > now);
         let lines: Vec<_> = self.feed.iter().map(|(_, line)| line.as_str()).collect();
         self.text("feed", &lines.join("\n"));
@@ -133,7 +141,11 @@ impl Hud {
             ""
         };
         self.text("prompt", prompt);
-        self.text("health", &format!("Body  {:.0}%", car.health() * 100.));
+        let status = altitude.map_or_else(
+            || format!("Body  {:.0}%", car.health() * 100.),
+            |height| format!("Altitude  {height:.0} m"),
+        );
+        self.text("health", &status);
         for (id, wheel) in ["fl", "fr", "rl", "rr"].into_iter().zip(car.wheels()) {
             let load = (wheel.load / 80.).clamp(0., 100.);
             self.doc

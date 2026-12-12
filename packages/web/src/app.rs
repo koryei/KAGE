@@ -318,7 +318,6 @@ pub fn run() {
         fx.draw(&mut renderer, &mut items, now);
         renderer.draw(&items, &[], view, eye, pos, (now * 0.001) as f32, w, h);
         fx.puffs(view, w, h);
-        panel.draw(&car, &heli, flying, &life, now);
         let kmh = velocity * 3.6;
         let rpm = if flying {
             heli.rotor_speed() * 344.
@@ -327,6 +326,7 @@ pub fn run() {
         };
         let g = if flying { 0 } else { car.gear() };
         let altitude = (pos.y - ground.contact(pos.x, pos.z).height).max(0.);
+        panel.draw(&car, &heli, flying.then_some(altitude), &life, now);
         let broken = props.iter().filter(|p| p.broken).count();
         let Vec3 { x, y, z } = pos;
         let data = format!(
@@ -344,6 +344,8 @@ pub fn run() {
         }
         speed.set_text_content(Some(&format!("{kmh:.0}")));
         let label = match g {
+            // The helicopter has no gearbox.
+            _ if flying => String::new(),
             -1 => "R".into(),
             0 => "N".into(),
             n => n.to_string(),
