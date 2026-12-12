@@ -12,3 +12,6 @@ KAGE (Koryei's Advanced Game Engine) is a Rust, WebAssembly and WebGL 2 open-wor
 - One module per change, about 300 lines at most per file, and every change has a command that proves it (`cargo check`, `cargo test`, a shader validation test).
 - Never commit to `main`; use a branch and a pull request. Commit messages follow Conventional Commits.
 - Phase 1 ends at Gate G1 (the scorecard in `PLAN.md`). Do not start Phase 2 work before it passes.
+
+## Where things stand (2026-12-12)
+The open-world build is on `feat/open-world` (pull request #7, stacked on #4). Driving, crashes, breakable street furniture, the helicopter, traffic and pedestrians work. Walking, jet flight and sound are not built, and the look has not passed Gate G1. Next: a person drives it and tunes the handling.
