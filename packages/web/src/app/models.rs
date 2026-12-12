@@ -4,7 +4,7 @@ use super::*;
 use kage_assets::{aircraft::helicopter as craft, people, props, vehicles::wayno};
 use kage_core::{
     mesh::Mesh,
-    sim::{dented, Breakable, PropKind},
+    sim::{dented, Breakable, Dent, PropKind},
 };
 use kage_render::MeshId;
 use standing::Standing;
@@ -76,7 +76,18 @@ impl Models {
     ) {
         if self.dents != car.dents().len() {
             self.dents = car.dents().len();
-            let _ = renderer.update(self.body, &dented(&self.pristine, car.dents()));
+            // Drawn a little deeper than the physics measures, so damage reads
+            // from the chase camera.
+            let shown: Vec<_> = car
+                .dents()
+                .iter()
+                .map(|dent| Dent {
+                    depth: dent.depth * 1.8,
+                    radius: dent.radius * 1.4,
+                    ..*dent
+                })
+                .collect();
+            let _ = renderer.update(self.body, &dented(&self.pristine, &shown));
         }
         items.push((self.map, Mat4::IDENTITY));
         items.push((
