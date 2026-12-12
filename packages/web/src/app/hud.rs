@@ -140,7 +140,10 @@ impl Hud {
         let _ = ctx.fill_text("N", 8., 17.);
         for (name, p, _) in self.places {
             let (x, y) = point(p);
-            let _ = ctx.fill_text(name, x + 11., y - 8.);
+            // Places off the edge of the map are left out rather than cut in half.
+            if (12. ..=140.).contains(&x) && (30. ..=190.).contains(&y) {
+                let _ = ctx.fill_text(name, x + 11., y - 8.);
+            }
         }
         let (x, y) = point(heli);
         ctx.set_fill_style_str("#95ead9");
