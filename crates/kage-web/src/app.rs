@@ -1,10 +1,11 @@
 use std::{cell::RefCell, collections::HashSet, rc::Rc};
 
 use glam::{Mat4, Vec3};
+use kage_assets::vehicles::sports_car::{car_body_mesh, wheel_mesh};
 use kage_core::fixed_step::FixedStep;
 use kage_physics::vehicle::{CarInput, Vehicle};
 use kage_render::Renderer;
-use kage_world::{car_body_mesh, city_colliders, city_mesh, wheel_mesh};
+use kage_world::{city_colliders, city_mesh};
 use wasm_bindgen::{closure::Closure, JsCast};
 use web_sys::{HtmlCanvasElement, KeyboardEvent, WebGl2RenderingContext, Window};
 

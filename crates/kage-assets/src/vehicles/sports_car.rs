@@ -1,4 +1,4 @@
-use super::*;
+use crate::prelude::*;
 
 const RED: [f32; 3] = [0.68, 0.012, 0.018];
 pub const WHEEL_RADIUS: f32 = 0.34;

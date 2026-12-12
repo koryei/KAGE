@@ -1,36 +1,17 @@
-use super::*;
+//! Where everything in the street goes, and which parts are solid.
 
-const STONE: [f32; 3] = [0.62, 0.56, 0.48];
-const WHITE: [f32; 3] = [0.94, 0.89, 0.76];
-
-fn random(seed: &mut u32) -> f32 {
-    *seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-    (*seed >> 8) as f32 / 16777216.
-}
-
-mod building;
-mod palm;
-mod street;
-use palm::palm;
+use glam::{vec3 as v, Vec3};
+use kage_assets::{
+    bounds, buildings, random, street, vegetation::palm::palm, Bounds, DARK, STONE, WHITE,
+};
+use kage_core::mesh::{Material::*, Mesh};
 
 pub fn city_mesh() -> Mesh {
     build().0
 }
 
-type Bounds = (Vec3, Vec3);
-
 pub fn city_colliders() -> Vec<(Vec3, Vec3)> {
     build().1
-}
-
-// Measure only the solid parts, excluding crowns and overhead fixtures.
-fn bounds(mesh: &Mesh, start: usize) -> Bounds {
-    let vertices = &mesh.vertices[start..];
-    let first = Vec3::from_array(vertices[0].position);
-    vertices.iter().fold((first, first), |(lo, hi), vertex| {
-        let p = Vec3::from_array(vertex.position);
-        (lo.min(p), hi.max(p))
-    })
 }
 
 fn build() -> (Mesh, Vec<Bounds>) {
@@ -155,10 +136,10 @@ fn build() -> (Mesh, Vec<Bounds>) {
                         [0.5, 0.62, 0.61],
                         [0.68, 0.45, 0.39],
                     ][(random(&mut seed) * 5.) as usize];
-                    building::lot(
+                    buildings::lot(
                         &mut m,
                         &mut solids,
-                        Lot {
+                        buildings::Lot {
                             origin: at(x, 0., z),
                             inward: axis(side, 0., 0.),
                             tangent: axis(0., 0., along),
@@ -187,16 +168,4 @@ fn city_limits() {
         assert!(hi.z <= -7. || lo.z >= 7.);
     }
     assert!(city_mesh().vertices.len() < 350_000);
-}
-
-struct Lot {
-    origin: Vec3,
-    inward: Vec3,
-    tangent: Vec3,
-    w: f32,
-    depth: f32,
-    h: f32,
-    wall: [f32; 3],
-    style: usize,
-    close: bool,
 }
