@@ -9,18 +9,15 @@ fn grip(s: f32) -> f32 {
     }
 }
 
-// One tyre really does need all of these inputs.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn contact(
-    w: &mut WheelState,
-    v: Vec3,
-    load: f32,
-    drive: f32,
-    brake: f32,
-    rear: bool,
-    locked: bool,
-    dt: f32,
-) -> Vec3 {
+pub(super) struct Demand {
+    pub drive: f32,
+    pub brake: f32,
+    pub rear: bool,
+    pub locked: bool,
+}
+
+pub(super) fn contact(w: &mut WheelState, v: Vec3, load: f32, demand: Demand, dt: f32) -> Vec3 {
+    let Demand { drive, brake, rear, locked } = demand;
     let (sin, cos) = w.steer_angle.sin_cos();
     let forward = Vec3::new(-sin, 0.0, -cos);
     let right = Vec3::new(cos, 0.0, -sin);
@@ -28,6 +25,7 @@ pub(super) fn contact(
     let side = v.dot(right);
     if locked {
         w.slipping = v.length() > 0.5 && load > 0.0;
+        w.slip = if w.slipping { 2. } else { 0. };
         return -v * (0.72 * load / v.length().max(0.6));
     }
 
@@ -50,6 +48,7 @@ pub(super) fn contact(
     w.spin_angle += tread * dt / R;
     let longitudinal = (tread - u) / reference / 0.12;
     let slip = longitudinal.hypot(lateral);
+    w.slip = slip;
     w.slipping = slip > 1.0 && load > 0.0;
     let scale = capacity * grip(slip) / slip.max(1e-6);
     (forward * longitudinal - right * lateral) * scale

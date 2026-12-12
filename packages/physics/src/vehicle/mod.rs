@@ -1,5 +1,3 @@
-//! The car: chassis state and one physics step. Flat road. Forces and moments use yaw-local axes, with small
-//! pitch and roll for suspension travel. Translation stays in world axes.
 mod collision;
 #[cfg(test)]
 mod collision_tests;
@@ -11,11 +9,11 @@ mod tyres;
 use glam::{Quat, Vec3};
 pub use input::CarInput;
 
-const MASS: f32 = 1230.0;
+const MASS: f32 = 1650.0;
 const R: f32 = 0.34;
 const HEIGHT: f32 = 0.45;
 const GRAVITY: f32 = 9.81;
-const YAW_INERTIA: f32 = 2050.0;
+const YAW_INERTIA: f32 = 2700.0;
 const STEP: f32 = 1.0 / 240.0;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -24,6 +22,9 @@ pub struct WheelState {
     pub steer_angle: f32,
     pub spin_angle: f32,
     pub compression: f32,
+    pub contact: Option<Vec3>,
+    pub load: f32,
+    pub slip: f32,
     pub slipping: bool,
 }
 
@@ -31,43 +32,66 @@ pub struct WheelState {
 pub struct Vehicle {
     pos: Vec3,
     vel: Vec3,
-    angles: Vec3,
+    rot: Quat,
+    tuning: Tuning,
+    dents: Vec<Dent>,
+    health: f32,
+    wet: bool,
+    inverted: f32,
     rates: Vec3,
     steer: f32,
     wheels: [WheelState; 4],
     engine: drivetrain::Engine,
 }
 
-// Contact patches relative to the slightly rearward mass centre.
+use kage_core::sim::{Dent, Event, FlatGround, Scenery};
+
+#[derive(Clone, Copy, Debug)]
+pub struct Tuning {
+    pub grip: f32,
+    pub power: f32,
+    pub brakes: f32,
+    pub springs: f32,
+    pub damping: f32,
+    pub anti_roll: f32,
+    pub steering: f32,
+}
+impl Default for Tuning {
+    fn default() -> Self {
+        Self { grip: 1., power: 1., brakes: 1., springs: 1., damping: 1., anti_roll: 1., steering: 1. }
+    }
+}
+
 fn patch(i: usize) -> Vec3 {
-    let x = if i.is_multiple_of(2) { -0.825 } else { 0.825 };
-    Vec3::new(x, -HEIGHT, if i < 2 { -1.38 } else { 1.22 })
+    let x = if i.is_multiple_of(2) { -0.83 } else { 0.83 };
+    Vec3::new(x, -HEIGHT, if i < 2 { -1.32 } else { 1.32 })
 }
 
 impl Vehicle {
     pub fn new(position: Vec3, yaw: f32) -> Self {
-        let pos = Vec3::new(position.x, HEIGHT + position.y.max(0.0), position.z)
-            + Quat::from_rotation_y(yaw) * Vec3::Z * 0.08;
+        let pos = if position.is_finite() { position } else { Vec3::ZERO } + Vec3::Y * HEIGHT;
+        let yaw = if yaw.is_finite() { yaw } else { 0.0 };
         let mut car = Self {
             pos,
             vel: Vec3::ZERO,
-            angles: Vec3::Y * yaw,
+            rot: Quat::from_rotation_y(yaw),
+            tuning: Tuning::default(),
+            dents: Vec::new(),
+            health: 1., wet: false, inverted: 0.,
             rates: Vec3::ZERO,
             steer: 0.0,
             wheels: [WheelState::default(); 4],
             engine: drivetrain::Engine::default(),
         };
-        car.suspension();
+        car.suspension(&FlatGround);
         car
     }
 
     pub fn position(&self) -> Vec3 {
-        Vec3::new(self.pos.x, 0.0, self.pos.z) + self.forward() * 0.08
+        self.pos - self.rot * Vec3::Y * HEIGHT
     }
     pub fn orientation(&self) -> Quat {
-        Quat::from_rotation_y(self.yaw())
-            * Quat::from_rotation_x(self.angles.x)
-            * Quat::from_rotation_z(self.angles.z)
+        self.rot
     }
     pub fn velocity(&self) -> Vec3 {
         self.vel
@@ -76,10 +100,11 @@ impl Vehicle {
         self.vel.length()
     }
     pub fn forward(&self) -> Vec3 {
-        Quat::from_rotation_y(self.yaw()) * Vec3::NEG_Z
+        self.rot * Vec3::NEG_Z
     }
     pub fn yaw(&self) -> f32 {
-        self.angles.y
+        let f = self.forward();
+        (-f.x).atan2(-f.z)
     }
     pub fn gear(&self) -> i8 {
         self.engine.gear
@@ -99,57 +124,91 @@ impl Vehicle {
     /// Use instead of `step` each frame for buildings and posts. At 85 m/s
     /// each physics step travels at most 0.355 m before checking contacts.
     pub fn step_with_colliders(&mut self, input: &CarInput, dt: f32, boxes: &[(Vec3, Vec3)]) {
-        if !dt.is_finite() || dt <= 0.0 {
-            return;
-        }
-        let count = (dt / STEP).ceil() as u32;
-        for _ in 0..count {
-            self.advance(input, dt / count as f32);
-            self.collide(boxes);
-        }
-        self.suspension();
+        self.drive(input, dt, &mut Scenery {
+            ground: &FlatGround, solids: boxes, breakables: &mut [],
+        });
     }
 
-    fn advance(&mut self, input: &CarInput, dt: f32) {
-        let rot = Quat::from_rotation_y(self.yaw());
-        let v = rot.conjugate() * self.vel;
-        let planar = Vec3::new(v.x, 0.0, v.z);
-        let speed = planar.length();
-        let lock = 0.56 / (1.0 + 0.009 * speed * speed);
-        self.steer += (lock * input.steer.clamp(-1.0, 1.0) - self.steer) * 6.0 * dt;
-        let (drive, brake) = self.engine.update(input.throttle, -v.z, dt);
-        let mut force =
-            -planar * (0.48 * speed + 2.0) - Vec3::Y * (MASS * GRAVITY + 0.23 * speed * speed);
-        let mut moment = Vec3::ZERO;
-        for (i, load) in self.suspension().into_iter().enumerate() {
-            let p = patch(i);
-            let velocity = planar + (Vec3::Y * self.rates.y).cross(p);
-            let front = i < 2;
-            let w = &mut self.wheels[i];
-            w.steer_angle = if front { self.steer } else { 0.0 };
-            let torque_force = if front { 0.0 } else { drive * 0.5 };
-            let braking = brake * if front { 3920.0 } else { 2180.0 };
-            let f = tyres::contact(
-                w,
-                velocity,
-                load,
-                torque_force,
-                braking,
-                !front,
-                input.handbrake && !front,
-                dt,
-            ) + Vec3::Y * load;
-            force += f;
-            moment += p.cross(f);
+    pub fn tuning(&self) -> Tuning { self.tuning }
+    pub fn set_tuning(&mut self, mut t: Tuning) {
+        for x in [&mut t.grip, &mut t.power, &mut t.brakes, &mut t.springs,
+                  &mut t.damping, &mut t.anti_roll, &mut t.steering] {
+            *x = if x.is_nan() { 1. } else { x.clamp(0.3, 3.) };
         }
-        self.vel += rot * force * (dt / MASS);
-        self.rates += moment / Vec3::new(1850.0, YAW_INERTIA, 490.0) * dt;
-        if speed < 0.035 && drive == 0.0 && self.rates.y.abs() < 0.04 {
-            self.vel.x = 0.0;
-            self.vel.z = 0.0;
-            self.rates.y = 0.0;
+        self.tuning = t;
+    }
+    pub fn dents(&self) -> &[Dent] { &self.dents }
+    pub fn health(&self) -> f32 { self.health }
+    pub fn repair(&mut self) {
+        self.health = 1.;
+        self.dents.clear();
+    }
+    pub fn airborne(&self) -> bool { self.wheels.iter().all(|w| w.contact.is_none()) }
+
+    pub fn drive(&mut self, input: &CarInput, dt: f32, scene: &mut Scenery<'_>) -> Vec<Event> {
+        let mut events = Vec::new();
+        if !dt.is_finite() || dt <= 0. { return events; }
+        let dt = dt.min(60.);
+        let count = (dt / STEP).ceil() as u32;
+        for _ in 0..count {
+            self.advance(input, dt / count as f32, scene, &mut events);
+            self.resolve(scene, &mut events);
+        }
+        self.suspension(scene.ground);
+        events
+    }
+
+    fn advance(&mut self, input: &CarInput, dt: f32, scene: &Scenery<'_>, events: &mut Vec<Event>) {
+        let rot = self.rot;
+        let v = rot.conjugate() * self.vel;
+        let speed = v.length();
+        let lock = 0.56 * self.tuning.steering / (1. + 0.009 * speed * speed);
+        let axis = |x: f32| if x.is_finite() { x.clamp(-1., 1.) } else { 0. };
+        self.steer += (lock * axis(input.steer) - self.steer) * 6. * dt;
+        let (drive, brake) = self.engine.update(axis(input.throttle), -v.z, dt);
+        let mut force = -self.vel * (0.51 * speed + 2.) - Vec3::Y * MASS * GRAVITY;
+        let mut moment = Vec3::ZERO;
+        let contacts = self.suspension(scene.ground);
+        let mut wet = false;
+        for (i, (normal, grip)) in contacts.into_iter().enumerate() {
+            let w = &mut self.wheels[i];
+            let rear = i >= 2;
+            w.steer_angle = if rear { 0. } else { self.steer };
+            let Some(point) = w.contact else {
+                w.slipping = false;
+                w.slip = 0.;
+                continue;
+            };
+            if grip == 0.25 {
+                if !wet && !self.wet { events.push(Event::Splash { position: point }); }
+                wet = true;
+            }
+            let arm = point - self.pos;
+            let velocity = self.vel + (rot * self.rates).cross(arm);
+            let up = rot.conjugate() * normal;
+            let local = rot.conjugate() * (velocity - normal * velocity.dot(normal));
+            let demand = tyres::Demand {
+                rear, locked: rear && input.handbrake,
+                drive: if rear { drive * self.tuning.power * 0.5 } else { 0. },
+                brake: brake * self.tuning.brakes * if rear { 3100. } else { 5100. },
+            };
+            let tyre = tyres::contact(w, local, w.load * grip * self.tuning.grip, demand, dt);
+            let f = normal * w.load + rot * (tyre - up * tyre.dot(up));
+            force += f;
+            moment += arm.cross(f);
+        }
+        self.wet = wet;
+        let inertia = Vec3::new(2350., YAW_INERTIA, 680.);
+        let gyro = self.rates.cross(inertia * self.rates);
+        self.rates += (rot.conjugate() * moment - gyro) / inertia * dt;
+        self.rates = self.rates.clamp_length_max(8.);
+        self.vel += force * (dt / MASS);
+        if speed < 0.035 && drive == 0. && !self.airborne() {
+            self.vel.x = 0.;
+            self.vel.z = 0.;
         }
         self.pos += self.vel * dt;
-        self.angles += self.rates * dt;
+        self.rot = (rot * Quat::from_scaled_axis(self.rates * dt)).normalize();
+        self.floor(scene.ground, dt);
     }
 }
