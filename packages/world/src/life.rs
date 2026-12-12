@@ -79,7 +79,8 @@ impl Group {
         let mut counts = vec![0; routes.len()];
         for _ in 0..if cars { 14 } else { 30 } {
             let spacing = |i: usize| routes[i].length / (counts[i] + 1) as f32;
-            let Some(i) = (0..routes.len()).max_by(|&a, &b| spacing(a).total_cmp(&spacing(b))) else {
+            let Some(i) = (0..routes.len()).max_by(|&a, &b| spacing(a).total_cmp(&spacing(b)))
+            else {
                 break;
             };
             if cars && counts[i] > 0 && spacing(i) < 10.0 {
@@ -87,18 +88,33 @@ impl Group {
             }
             counts[i] += 1;
         }
-        let mut group = Self { routes, ..Self::default() };
+        let mut group = Self {
+            routes,
+            ..Self::default()
+        };
         for (route, count) in counts.into_iter().enumerate() {
             for j in 0..count {
                 let i = group.actors.len();
                 let distance = group.routes[route].length * (j as f32 + 0.5) / count as f32;
                 let (position, dir) = group.routes[route].sample(distance);
                 group.actors.push(Actor {
-                    position, yaw: yaw(dir), phase: 0.0, line: None, variant: i % 5,
+                    position,
+                    yaw: yaw(dir),
+                    phase: 0.0,
+                    line: None,
+                    variant: i % 5,
                 });
                 group.motion.push(Walker {
-                    route, distance, speed: if cars { 0.0 } else { 1.2 + (i % 6) as f32 * 0.1 },
-                    pause_in: 5.0 + (i % 13) as f32, offset: 0.0, startled: false,
+                    route,
+                    distance,
+                    speed: if cars {
+                        0.0
+                    } else {
+                        1.2 + (i % 6) as f32 * 0.1
+                    },
+                    pause_in: 5.0 + (i % 13) as f32,
+                    offset: 0.0,
+                    startled: false,
                 });
             }
         }
@@ -151,7 +167,8 @@ impl Life {
                     target = target.min((gap - 7.0).max(0.0));
                 }
             }
-            for point in std::iter::once(player).chain(self.crowd.actors.iter().map(|p| p.position)) {
+            for point in std::iter::once(player).chain(self.crowd.actors.iter().map(|p| p.position))
+            {
                 let delta = horizontal(point - pos);
                 let ahead = dir.dot(delta);
                 if ahead >= 0.0 && dir.cross(delta).y.abs() < 2.1 {
@@ -165,8 +182,13 @@ impl Life {
             let travel = car.speed * dt;
             car.distance = (car.distance + travel) % path.length;
             let (mut pos, dir) = path.sample(car.distance);
-            let tangent = horizontal(path.sample(car.distance + 1.2).0 - path.sample(car.distance - 1.2).0);
-            actor.yaw = yaw(if tangent.length_squared() > 0.001 { tangent } else { dir });
+            let tangent =
+                horizontal(path.sample(car.distance + 1.2).0 - path.sample(car.distance - 1.2).0);
+            actor.yaw = yaw(if tangent.length_squared() > 0.001 {
+                tangent
+            } else {
+                dir
+            });
             pos.y = ground.contact(pos.x, pos.z).height;
             actor.position = pos;
             actor.phase += travel;
@@ -195,12 +217,20 @@ impl Life {
             if person.pause_in < -1.6 {
                 person.pause_in = 10.0 + (i % 9) as f32;
             }
-            let travel = if person.pause_in > 0.0 { person.speed * dt } else { 0.0 };
+            let travel = if person.pause_in > 0.0 {
+                person.speed * dt
+            } else {
+                0.0
+            };
             let path = &group.routes[person.route];
             person.distance = (person.distance + travel) % path.length;
             let (pos, dir) = path.sample(person.distance);
             let side = dir.cross(Vec3::Y);
-            let goal = if close { side.dot(pos - player).signum() * 1.1 } else { 0.0 };
+            let goal = if close {
+                side.dot(pos - player).signum() * 1.1
+            } else {
+                0.0
+            };
             person.offset += (goal - person.offset).clamp(-3.0 * dt, 3.0 * dt);
             actor.position = pos + side * person.offset;
             actor.position.y = ground.contact(actor.position.x, actor.position.z).height;
@@ -231,10 +261,13 @@ impl Life {
     }
 
     pub fn car_boxes(&self) -> Vec<(Vec3, Vec3)> {
-        self.cars().iter().map(|car| {
-            let (s, c) = car.yaw.sin_cos();
-            let half = Vec3::new(c.abs() + 2.4 * s.abs(), 0.0, s.abs() + 2.4 * c.abs());
-            (car.position - half, car.position + half + Vec3::Y * 1.7)
-        }).collect()
+        self.cars()
+            .iter()
+            .map(|car| {
+                let (s, c) = car.yaw.sin_cos();
+                let half = Vec3::new(c.abs() + 2.4 * s.abs(), 0.0, s.abs() + 2.4 * c.abs());
+                (car.position - half, car.position + half + Vec3::Y * 1.7)
+            })
+            .collect()
     }
 }
