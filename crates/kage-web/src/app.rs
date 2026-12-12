@@ -2,9 +2,9 @@ use std::{cell::RefCell, collections::HashSet, rc::Rc};
 
 use glam::{Mat4, Vec3};
 use kage_core::fixed_step::FixedStep;
-use kage_physics::drive::{Car, CarInput};
+use kage_physics::vehicle::{CarInput, Vehicle};
 use kage_render::Renderer;
-use kage_world::{car_body_mesh, city_mesh, wheel_mesh, WHEEL_OFFSETS, WHEEL_RADIUS};
+use kage_world::{car_body_mesh, city_colliders, city_mesh, wheel_mesh};
 use wasm_bindgen::{closure::Closure, JsCast};
 use web_sys::{HtmlCanvasElement, KeyboardEvent, WebGl2RenderingContext, Window};
 
@@ -115,6 +115,8 @@ pub fn run() {
     let document = window.document().unwrap();
     let hud = document.get_element_by_id("hud").unwrap();
     let speed = document.get_element_by_id("speed").unwrap();
+    let gear = document.get_element_by_id("gear").unwrap();
+    let revs = document.get_element_by_id("revs").unwrap();
     let counter = document.get_element_by_id("fps").unwrap();
     let canvas: HtmlCanvasElement = document
         .get_element_by_id("game")
@@ -137,10 +139,10 @@ pub fn run() {
     let body = renderer.upload(&car_body_mesh()).unwrap();
     let wheel = renderer.upload(&wheel_mesh()).unwrap();
     let keys = keyboard(&window);
-    let mut car = Car::new(Vec3::ZERO, 0.0);
-    let mut camera = camera::Camera::new(&window);
-    let mut steer = 0.0_f32;
-    let mut spin = 0.0_f32;
+    let boxes = city_colliders();
+    let spawn = || Vehicle::new(Vec3::new(2.0, 0.0, 90.0), 0.0);
+    let mut car = spawn();
+    let mut camera = camera::Camera::new(&window, car.position());
     let mut clock = FixedStep::new(1.0 / 120.0, 16);
     let mut previous = None;
     let mut fps = 0.0;
@@ -149,32 +151,25 @@ pub fn run() {
         let dt = ((now - previous.replace(now).unwrap_or(now)) * 0.001) as f32;
         let mut keys = keys.borrow_mut();
         if std::mem::take(&mut keys.reset) {
-            car = Car::new(Vec3::ZERO, 0.0);
-            camera.reset();
-            steer = 0.0;
-            spin = 0.0;
+            car = spawn();
+            camera.reset(car.position());
         }
         let input = keys.input();
         for _ in 0..clock.advance(dt) {
-            let start = car.position;
-            car.step(&input, clock.step_seconds());
-            let travel = car.position - start;
-            let direction = travel.dot(car.forward()).signum();
-            spin -= direction * travel.length() / WHEEL_RADIUS;
+            let before = car.velocity();
+            car.step_with_colliders(&input, clock.step_seconds(), &boxes);
+            if (car.velocity() - before).length() > 4.0 {
+                camera.hit();
+            }
         }
-        steer += (input.steer * 0.5 - steer) * (1.0 - (-12.0 * dt).exp());
 
         let (w, h) = resize(&canvas, &window);
         let (view, eye) = camera.view(&car, dt, w as f32 / h as f32);
-        let chassis = Mat4::from_translation(car.position) * Mat4::from_rotation_y(car.yaw);
-        let model = chassis * Mat4::from_rotation_z(car.roll) * Mat4::from_rotation_x(car.pitch);
-        // Keep the tyres on the road while the body leans.
-        let wheels = WHEEL_OFFSETS.map(|offset| {
-            let angle = if offset.z < 0.0 { steer } else { 0.0 };
-            let transform = chassis
-                * Mat4::from_translation(offset)
-                * Mat4::from_rotation_y(angle)
-                * Mat4::from_rotation_x(spin);
+        let model = Mat4::from_rotation_translation(car.orientation(), car.position());
+        let wheels = car.wheels().map(|state| {
+            let transform = Mat4::from_translation(state.centre)
+                * Mat4::from_rotation_y(car.yaw() + state.steer_angle)
+                * Mat4::from_rotation_x(-state.spin_angle);
             (wheel, transform)
         });
         let items = [
@@ -185,7 +180,7 @@ pub fn run() {
             wheels[2],
             wheels[3],
         ];
-        renderer.draw(&items, view, eye, car.position, w, h);
+        renderer.draw(&items, view, eye, car.position(), w, h);
 
         if dt > 0.0 {
             fps = if fps == 0.0 {
@@ -195,6 +190,15 @@ pub fn run() {
             };
         }
         speed.set_text_content(Some(&format!("{:.0}", car.speed() * 3.6)));
+        let label = match car.gear() {
+            -1 => String::from("R"),
+            0 => String::from("N"),
+            n => n.to_string(),
+        };
+        gear.set_text_content(Some(&label));
+        let fill = car.rpm() / 7200.0;
+        revs.set_attribute("style", &format!("transform:scaleX({fill})"))
+            .unwrap();
         counter.set_text_content(Some(&format!("{fps:.0} FPS")));
     });
 }
