@@ -5,7 +5,7 @@ Status: **just started (December 2026).** Nothing is playable yet. This file is 
 ## 1. What we are making
 
 A browser-playable, GTA-style open-world engine written in Rust and compiled to
-WebAssembly, rendered with WebGPU. The target look is "GTA 5 sunlit coastal
+WebAssembly, rendered with WebGL 2. The target look is "GTA 5 sunlit coastal
 lighting"; the target feel is "GTA 4 weight".
 
 The code is written by AI agents running inside Atrui (our own swarm tool).
@@ -54,7 +54,7 @@ to avoid clashing with other projects; folders stay plain.)
 | Choice | Why |
 |---|---|
 | Rust to WebAssembly | One codebase for browser now and native later; fast. |
-| `wgpu` (WebGPU in Chrome, WebGL 2 as a fallback) | Modern GPU features where available (compute, HDR formats). WebGPU needs Chrome 113+; the Mac is fine. Section 10 proposes making WebGL 2 the main target. |
+| `wgpu`, targeting WebGL 2 | WebGL 2 is the most widely supported and best-tested way to draw in a browser (desktop and phones). WebGPU can be added later behind the same renderer. Decision confirmed by the maintainer on 2026-12-12. |
 | WGSL shaders, checked with `naga` in tests | Agents cannot see output, but they *can* run a shader validator. This catches most shader bugs without a GPU. |
 | `rapier3d` for rigid bodies, our own vehicle code on top | Rapier is proven and compiles to WASM. The car's feel is our own tuning code, not a library default. |
 | `trunk` + `wasm-bindgen` | Standard Rust-to-browser build. |
@@ -169,6 +169,6 @@ What we take from it:
 2. **Put eyes in the loop.** Ticket-by-ticket agents cannot see the screen, which is the main weakness of our plan. We add a `shots` tool that renders fixed camera views to PNG files (a "camera tour"), so someone with vision can compare before and after for every lighting or material change. Those images can also be posted to the project's Discord feed so progress is visible at a glance.
 3. **Make assets in code first.** Procedural models and procedural wear and grime on top of CC0 textures, instead of waiting for hand-made art.
 4. **Allow longer, steered runs for the look.** Lighting and material work is where a few bigger runs with visual feedback beat many tiny blind tickets. Physics and tooling stay as small, testable tickets.
-5. **Consider WebGL 2 as the main target.** It runs on almost every device, including phones; WebGPU can be added later. The Rust renderer can target WebGL 2 through wgpu. This costs us compute shaders, so ambient occlusion and light shafts are written as ordinary fragment passes.
+5. **WebGL 2 is the main target (confirmed).** It runs on almost every device, including phones; WebGPU can be added later. The Rust renderer can target WebGL 2 through wgpu. This costs us compute shaders, so ambient occlusion and light shafts are written as ordinary fragment passes.
 
-These changes are proposals until the maintainer confirms them. Sections 4 and 5 are updated to match once they are.
+The maintainer confirmed WebGL 2 as the main target on 2026-12-12. The other ideas above are plans for Phase 1 and may change after the first test results.
