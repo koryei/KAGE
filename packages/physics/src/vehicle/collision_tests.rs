@@ -55,6 +55,31 @@ fn heavier_props_take_more_health_and_speed() {
 }
 
 #[test]
+fn glass_just_in_front_of_a_wall_still_breaks() {
+    use kage_core::sim::{Breakable, FlatGround, PropKind, Scenery};
+
+    // Deep enough past the window to be inside the wall behind it too.
+    let mut car = moving(0., -20.);
+    let wall = [(Vec3::new(-5., 0., -4.), Vec3::new(5., 3., -2.14))];
+    let mut props = [Breakable {
+        kind: PropKind::GlassPane,
+        position: Vec3::NEG_Z * 2.14,
+        half_extents: Vec3::new(1., 1.35, 0.06),
+        yaw: 0.,
+        broken: false,
+    }];
+    car.resolve(
+        &mut Scenery {
+            ground: &FlatGround,
+            solids: &wall,
+            breakables: &mut props,
+        },
+        &mut Vec::new(),
+    );
+    assert!(props[0].broken);
+}
+
+#[test]
 fn square_hit_rebounds_slightly() {
     let mut car = moving(0.0, -20.0);
     car.step_with_colliders(&CarInput::default(), 0.06, &[obstacle(0.0, 20.0)]);

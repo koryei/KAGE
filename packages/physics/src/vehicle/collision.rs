@@ -76,7 +76,10 @@ impl Vehicle {
                         Some((index, p)),
                     )
                 });
-            for (min, max, prop) in solids.chain(props) {
+            // Breakables first: a shop window stands a few centimetres in front of
+            // its wall, and the wall must not push the car back before the glass
+            // has been hit.
+            for (min, max, prop) in props.chain(solids) {
                 if self.pos.y - 0.35 >= max.y || self.pos.y + 0.75 <= min.y {
                     continue;
                 }
