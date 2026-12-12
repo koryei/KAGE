@@ -80,9 +80,20 @@ pub fn mesh(kind: PropKind) -> Mesh {
                 let (s, c) = (TAU * i as f32 / 12.).sin_cos();
                 at(y) + v(c, 0., s) * (0.18 - 0.2 * y)
             };
-            for (a, b, color) in [(0.06, 0.36, ORANGE), (0.36, 0.49, WHITE), (0.49, 0.72, ORANGE)] {
+            for (a, b, color) in [
+                (0.06, 0.36, ORANGE),
+                (0.36, 0.49, WHITE),
+                (0.49, 0.72, ORANGE),
+            ] {
                 for i in 0..12 {
-                    m.push_quad(point(i, a), point(i, b), point(i + 1, b), point(i + 1, a), color, Matte);
+                    m.push_quad(
+                        point(i, a),
+                        point(i, b),
+                        point(i + 1, b),
+                        point(i + 1, a),
+                        color,
+                        Matte,
+                    );
                 }
             }
             m.add_cylinder(at(0.72), Vec3::Y, 0.036, 0.012, 12, ORANGE, Matte);
@@ -123,7 +134,15 @@ mod tests {
 
     #[test]
     fn street_sizes_and_normals() {
-        for kind in [StreetLamp, Hydrant, GlassPane, Bench, Bin, Cone, TrafficLight] {
+        for kind in [
+            StreetLamp,
+            Hydrant,
+            GlassPane,
+            Bench,
+            Bin,
+            Cone,
+            TrafficLight,
+        ] {
             let whole = mesh(kind);
             let piece = debris_mesh(kind);
             let (lo, hi) = bounds(&whole, 0);

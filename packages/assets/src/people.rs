@@ -52,9 +52,19 @@ pub fn mesh(variant: usize, pose: usize) -> Mesh {
     m.add_cylinder(at(1.49), Vec3::Y, 0.061, 0.14, 8, skin, Matte);
     let head = at(1.61) - Vec3::Z * 0.025;
     oval(&mut m, head, v(0.101, 0.128, 0.112), skin);
-    oval(&mut m, head + v(0., 0.079, 0.017), v(0.11, 0.075, 0.116), hair);
+    oval(
+        &mut m,
+        head + v(0., 0.079, 0.017),
+        v(0.11, 0.075, 0.116),
+        hair,
+    );
     if variant % 2 == 1 {
-        oval(&mut m, head + v(0., 0.03, 0.098), v(0.093, 0.119, 0.067), hair);
+        oval(
+            &mut m,
+            head + v(0., 0.03, 0.098),
+            v(0.093, 0.119, 0.067),
+            hair,
+        );
     }
     m.add_sphere(head - Vec3::Z * 0.11, 0.017, 6, skin, Matte);
     for side in [-1., 1.] {
