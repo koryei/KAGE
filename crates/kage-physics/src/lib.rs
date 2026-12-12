@@ -1,6 +1,7 @@
 pub const NAME: &str = "kage-physics";
 
 pub mod body;
+pub mod suspension;
 
 #[cfg(test)]
 mod tests {
