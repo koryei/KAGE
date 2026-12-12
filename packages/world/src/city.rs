@@ -13,16 +13,22 @@ pub(crate) fn city_colliders() -> Vec<Bounds> {
     build().1
 }
 
-// Each block has two opposing shopping streets.
-fn fronts(mut visit: impl FnMut(Vec3, f32, usize)) {
+// Leave a central strip between the two rows for the cross-street shops.
+fn fronts(mut visit: impl FnMut(Vec3, Vec3, Vec3, usize)) {
     let mut index = 0;
     for x in [-180., -90., 0., 90.] {
-        for z in [-90., 0., 90., 180.] {
+        for (z, length) in [(-90., 90.), (0., 90.), (90., 90.), (180., 72.)] {
             for side in [-1., 1.] {
-                for offset in [25., 45.] {
-                    visit(v(x + 45. - side * 30., 0., z + offset), side, index);
+                let count = if length == 72. { 2 } else { 3 };
+                for j in 0..count {
+                    let offset = length * 0.5 + 20. * (j as f32 - (count - 1) as f32 * 0.5);
+                    let origin = v(x + 45. - side * 30., 0., z + offset);
+                    visit(origin, Vec3::X * side, Vec3::Z, index);
                     index += 1;
                 }
+                let edge = z + length * 0.5 - side * (length * 0.5 - 15.);
+                visit(v(x + 45., 0., edge), Vec3::Z * side, Vec3::X, index);
+                index += 1;
             }
         }
     }
@@ -32,7 +38,7 @@ fn build() -> (Mesh, Vec<Bounds>) {
     let mut m = Mesh::default();
     let mut solids = Vec::new();
     let mut seed = 93;
-    fronts(|origin, side, i| {
+    fronts(|origin, inward, tangent, i| {
         let mut lot = Mesh::default();
         let wall = [
             [0.84, 0.57, 0.43],
@@ -46,10 +52,10 @@ fn build() -> (Mesh, Vec<Bounds>) {
             &mut solids,
             buildings::Lot {
                 origin,
-                inward: Vec3::X * side,
-                tangent: Vec3::Z,
+                inward,
+                tangent,
                 w: 18.,
-                depth: 17. + random(&mut seed) * 8.,
+                depth: 17. + random(&mut seed) * 2.,
                 h: 16. + 58. * random(&mut seed).powi(2),
                 wall,
                 style: i % 3,
@@ -60,7 +66,10 @@ fn build() -> (Mesh, Vec<Bounds>) {
         lot.vertices
             .retain(|p| p.material != Material::Glass.id() || p.position[1] > 3.);
         m.append(&lot);
-        let base = origin + v(-5.6 * side, 0., -6.);
+        if inward.x == 0. || i % 2 == 1 {
+            return;
+        }
+        let base = origin - inward * 5.6 - tangent * 6.;
         solids.push(kage_assets::vegetation::palm::palm(
             &mut m, base, &mut seed, i,
         ));
@@ -95,13 +104,16 @@ fn build() -> (Mesh, Vec<Bounds>) {
 pub(super) fn props() -> Vec<Breakable> {
     use PropKind::*;
     let mut out = Vec::new();
-    fronts(|origin, side, i| {
-        let mut put = |kind, x, z, half_extents| {
+    fronts(|origin, inward, tangent, i| {
+        let yaw = inward.x.atan2(inward.z);
+        let mut put = |kind, x, z, half_extents: Vec3| {
             out.push(Breakable {
                 kind,
-                position: origin + v(side * x, 0., z),
-                yaw: side * std::f32::consts::FRAC_PI_2,
-                half_extents,
+                position: origin + inward * x + tangent * z,
+                yaw,
+                half_extents: inward.abs() * half_extents.x
+                    + Vec3::Y * half_extents.y
+                    + tangent * half_extents.z,
                 broken: false,
             })
         };
@@ -115,7 +127,7 @@ pub(super) fn props() -> Vec<Breakable> {
             2 => (Hydrant, v(0.22, 0.44, 0.22)),
             _ => (Bin, v(0.35, 0.55, 0.35)),
         };
-        put(kind, -5.6, if i % 4 == 0 { -15. } else { 6. }, size);
+        put(kind, -5.6, 6., size);
     });
     out
 }
@@ -129,5 +141,5 @@ fn city_limits() {
         assert!(hi.x <= -7. || lo.x >= 7.);
         assert!(hi.z <= -7. || lo.z >= 7.);
     }
-    assert!(city_mesh().vertices.len() < 350_000);
+    assert!(city_mesh().vertices.len() < 900_000);
 }

@@ -85,7 +85,7 @@ fn surface(x: f32, z: f32) -> Surface {
     }
     if distance <= 8. {
         Asphalt
-    } else if distance <= 14. {
+    } else if distance <= 14. || (x.abs() <= 180. && (-90. ..=252.).contains(&z)) {
         Paving
     } else {
         Grass
