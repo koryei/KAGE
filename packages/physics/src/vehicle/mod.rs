@@ -58,7 +58,15 @@ pub struct Tuning {
 }
 impl Default for Tuning {
     fn default() -> Self {
-        Self { grip: 1., power: 1., brakes: 1., springs: 1., damping: 1., anti_roll: 1., steering: 1. }
+        Self {
+            grip: 1.,
+            power: 1.,
+            brakes: 1.,
+            springs: 1.,
+            damping: 1.,
+            anti_roll: 1.,
+            steering: 1.,
+        }
     }
 }
 
@@ -69,7 +77,11 @@ fn patch(i: usize) -> Vec3 {
 
 impl Vehicle {
     pub fn new(position: Vec3, yaw: f32) -> Self {
-        let pos = if position.is_finite() { position } else { Vec3::ZERO } + Vec3::Y * HEIGHT;
+        let pos = if position.is_finite() {
+            position
+        } else {
+            Vec3::ZERO
+        } + Vec3::Y * HEIGHT;
         let yaw = if yaw.is_finite() { yaw } else { 0.0 };
         let mut car = Self {
             pos,
@@ -77,7 +89,9 @@ impl Vehicle {
             rot: Quat::from_rotation_y(yaw),
             tuning: Tuning::default(),
             dents: Vec::new(),
-            health: 1., wet: false, inverted: 0.,
+            health: 1.,
+            wet: false,
+            inverted: 0.,
             rates: Vec3::ZERO,
             steer: 0.0,
             wheels: [WheelState::default(); 4],
@@ -124,30 +138,53 @@ impl Vehicle {
     /// Use instead of `step` each frame for buildings and posts. At 85 m/s
     /// each physics step travels at most 0.355 m before checking contacts.
     pub fn step_with_colliders(&mut self, input: &CarInput, dt: f32, boxes: &[(Vec3, Vec3)]) {
-        self.drive(input, dt, &mut Scenery {
-            ground: &FlatGround, solids: boxes, breakables: &mut [],
-        });
+        self.drive(
+            input,
+            dt,
+            &mut Scenery {
+                ground: &FlatGround,
+                solids: boxes,
+                breakables: &mut [],
+            },
+        );
     }
 
-    pub fn tuning(&self) -> Tuning { self.tuning }
+    pub fn tuning(&self) -> Tuning {
+        self.tuning
+    }
     pub fn set_tuning(&mut self, mut t: Tuning) {
-        for x in [&mut t.grip, &mut t.power, &mut t.brakes, &mut t.springs,
-                  &mut t.damping, &mut t.anti_roll, &mut t.steering] {
+        for x in [
+            &mut t.grip,
+            &mut t.power,
+            &mut t.brakes,
+            &mut t.springs,
+            &mut t.damping,
+            &mut t.anti_roll,
+            &mut t.steering,
+        ] {
             *x = if x.is_nan() { 1. } else { x.clamp(0.3, 3.) };
         }
         self.tuning = t;
     }
-    pub fn dents(&self) -> &[Dent] { &self.dents }
-    pub fn health(&self) -> f32 { self.health }
+    pub fn dents(&self) -> &[Dent] {
+        &self.dents
+    }
+    pub fn health(&self) -> f32 {
+        self.health
+    }
     pub fn repair(&mut self) {
         self.health = 1.;
         self.dents.clear();
     }
-    pub fn airborne(&self) -> bool { self.wheels.iter().all(|w| w.contact.is_none()) }
+    pub fn airborne(&self) -> bool {
+        self.wheels.iter().all(|w| w.contact.is_none())
+    }
 
     pub fn drive(&mut self, input: &CarInput, dt: f32, scene: &mut Scenery<'_>) -> Vec<Event> {
         let mut events = Vec::new();
-        if !dt.is_finite() || dt <= 0. { return events; }
+        if !dt.is_finite() || dt <= 0. {
+            return events;
+        }
         let dt = dt.min(60.);
         let count = (dt / STEP).ceil() as u32;
         for _ in 0..count {
@@ -180,7 +217,9 @@ impl Vehicle {
                 continue;
             };
             if grip == 0.25 {
-                if !wet && !self.wet { events.push(Event::Splash { position: point }); }
+                if !wet && !self.wet {
+                    events.push(Event::Splash { position: point });
+                }
                 wet = true;
             }
             let arm = point - self.pos;
@@ -188,8 +227,13 @@ impl Vehicle {
             let up = rot.conjugate() * normal;
             let local = rot.conjugate() * (velocity - normal * velocity.dot(normal));
             let demand = tyres::Demand {
-                rear, locked: rear && input.handbrake,
-                drive: if rear { drive * self.tuning.power * 0.5 } else { 0. },
+                rear,
+                locked: rear && input.handbrake,
+                drive: if rear {
+                    drive * self.tuning.power * 0.5
+                } else {
+                    0.
+                },
                 brake: brake * self.tuning.brakes * if rear { 3100. } else { 5100. },
             };
             let tyre = tyres::contact(w, local, w.load * grip * self.tuning.grip, demand, dt);

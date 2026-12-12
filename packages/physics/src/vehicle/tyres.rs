@@ -17,7 +17,12 @@ pub(super) struct Demand {
 }
 
 pub(super) fn contact(w: &mut WheelState, v: Vec3, load: f32, demand: Demand, dt: f32) -> Vec3 {
-    let Demand { drive, brake, rear, locked } = demand;
+    let Demand {
+        drive,
+        brake,
+        rear,
+        locked,
+    } = demand;
     let (sin, cos) = w.steer_angle.sin_cos();
     let forward = Vec3::new(-sin, 0.0, -cos);
     let right = Vec3::new(cos, 0.0, -sin);

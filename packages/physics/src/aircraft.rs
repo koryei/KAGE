@@ -114,8 +114,16 @@ impl Helicopter {
         }
 
         let flying = powered && (height > 0.0 || self.velocity.y > 0.0);
-        let pitch = if flying { input.pitch.clamp(-1.0, 1.0) } else { 0.0 };
-        let turn = if flying { input.turn.clamp(-1.0, 1.0) } else { 0.0 };
+        let pitch = if flying {
+            input.pitch.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        let turn = if flying {
+            input.turn.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
         self.pitch += (-0.32 * pitch - self.pitch) * (3.0 * dt);
         self.bank += (0.48 * turn - self.bank) * (3.5 * dt);
         self.yaw = (self.yaw + self.bank * 2.0 * dt) % TAU;
@@ -124,7 +132,11 @@ impl Helicopter {
         let horizontal = Vec3::new(self.velocity.x, 0.0, self.velocity.z);
         let along = horizontal.dot(forward);
         let drift = horizontal - forward * along;
-        let thrust = if flying { -self.pitch * (70.0 / 0.32) } else { 0.0 };
+        let thrust = if flying {
+            -self.pitch * (70.0 / 0.32)
+        } else {
+            0.0
+        };
         self.velocity += (forward * (thrust - along) * 0.38 - drift * 1.8) * dt;
     }
 
@@ -178,7 +190,10 @@ impl Helicopter {
     fn bounce(&mut self, normal: Vec3, events: &mut Vec<Event>) {
         let speed = -self.velocity.dot(normal);
         if speed > 0.0 {
-            events.push(Event::Crash { position: self.position, speed });
+            events.push(Event::Crash {
+                position: self.position,
+                speed,
+            });
             self.velocity += normal * (1.35 * speed);
         }
     }
@@ -190,8 +205,20 @@ mod tests {
     use kage_core::sim::FlatGround;
 
     fn fly(heli: &mut Helicopter, pitch: f32, climb: f32, seconds: f32) -> Vec<Event> {
-        let mut scenery = Scenery { ground: &FlatGround, solids: &[], breakables: &mut [] };
-        heli.step(&HeliInput { pitch, climb, turn: 0.0 }, seconds, &mut scenery)
+        let mut scenery = Scenery {
+            ground: &FlatGround,
+            solids: &[],
+            breakables: &mut [],
+        };
+        heli.step(
+            &HeliInput {
+                pitch,
+                climb,
+                turn: 0.0,
+            },
+            seconds,
+            &mut scenery,
+        )
     }
 
     #[test]
