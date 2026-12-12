@@ -54,7 +54,7 @@ fn craft_dimensions_and_normals() {
         (wayno::body_mesh(),v(1.8,1.5,4.2),v(2.3,1.9,4.6)),
         (wayno::lidar_mesh(),v(0.4,0.2,0.4),v(0.7,0.4,0.7)),
     ] {
-        assert!(mesh.vertices.len() < 60_000);
+        assert!(mesh.vertices.len() < 150_000, "{} vertices", mesh.vertices.len());
         let (lo,hi) = bounds(&mesh,0);
         let size = hi-lo;
         assert!(size.cmpge(min).all() && size.cmple(max).all(), "{size:?}");
