@@ -1,3 +1,5 @@
+mod standing;
+
 use super::*;
 use kage_assets::{aircraft::helicopter as craft, people, props, vehicles::wayno};
 use kage_core::{
@@ -5,6 +7,7 @@ use kage_core::{
     sim::{dented, Breakable, PropKind},
 };
 use kage_render::MeshId;
+use standing::Standing;
 
 type Items = Vec<(MeshId, Mat4)>;
 
@@ -20,7 +23,8 @@ pub struct Models {
     traffic: MeshId,
     lidar: MeshId,
     people: Vec<MeshId>,
-    props: Vec<(PropKind, MeshId)>,
+    shapes: Vec<(PropKind, Mesh)>,
+    standing: Standing,
 }
 
 impl Models {
@@ -55,10 +59,11 @@ impl Models {
             traffic: upload(&wayno::body_mesh()),
             lidar: upload(&wayno::lidar_mesh()),
             people: walkers,
-            props: kinds
+            shapes: kinds
                 .into_iter()
-                .map(|kind| (kind, upload(&props::mesh(kind))))
+                .map(|kind| (kind, props::mesh(kind)))
                 .collect(),
+            standing: Standing::default(),
         }
     }
 
@@ -99,7 +104,8 @@ impl Models {
     }
 
     pub fn street(
-        &self,
+        &mut self,
+        renderer: &mut Renderer,
         items: &mut Items,
         life: &Life,
         props: &[Breakable],
@@ -107,17 +113,8 @@ impl Models {
         time: f32,
     ) {
         let place = |p, yaw| Mat4::from_translation(p) * Mat4::from_rotation_y(yaw);
-        for prop in props {
-            if !prop.broken && prop.position.distance_squared(pos) <= 90_000. {
-                let id = self
-                    .props
-                    .iter()
-                    .find(|(kind, _)| *kind == prop.kind)
-                    .unwrap()
-                    .1;
-                items.push((id, place(prop.position, prop.yaw)));
-            }
-        }
+        self.standing
+            .draw(renderer, items, props, &self.shapes, pos);
         for car in life.cars() {
             if car.position.distance_squared(pos) <= 40_000. {
                 let base = place(car.position, car.yaw);

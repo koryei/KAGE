@@ -306,7 +306,14 @@ pub fn run() {
         );
         items.clear();
         models.player(&mut renderer, &mut items, &car, &heli);
-        models.street(&mut items, &life, &props, pos, (now * 0.001) as f32);
+        models.street(
+            &mut renderer,
+            &mut items,
+            &life,
+            &props,
+            pos,
+            (now * 0.001) as f32,
+        );
         fx.draw(&mut renderer, &mut items, now);
         renderer.draw(&items, &[], view, eye, pos, (now * 0.001) as f32, w, h);
         fx.puffs(view, w, h);
