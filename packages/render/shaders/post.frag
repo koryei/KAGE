@@ -134,7 +134,7 @@ void main() {
         c = vec3((logY+8.0)/14.0);
     } else if (mode == 4) {
         float mean = exp2(readColor(uv).r*14.0-8.0);
-        float target = clamp(.24/mean,.35,3.8);
+        float target = clamp(.19/mean,.35,3.8);
         float previous = gain(texture(extra,uv).rg);
         float scaled = mix(previous,target,weight)*255.0/4.0;
         c = vec3(floor(scaled)/255.0,fract(scaled),0.0);
@@ -142,7 +142,10 @@ void main() {
         vec2 light = texture(effects,uv).rg;
         c = readColor(uv)*(1.0-light.x)+vec3(.28,.145,.06)*light.y+.045*texture(extra,uv).rgb;
         c *= 1.0-.055*dot(ndc,ndc);
-        c = srgb(aces(c*gain(texture(exposure,uv).rg)));
+        c = aces(c*gain(texture(exposure,uv).rg));
+        // A touch more colour, which the filmic curve takes out of bright surfaces.
+        c = clamp(mix(vec3(luma(c)),c,1.12),0.0,1.0);
+        c = srgb(c);
     } else {
         c = fxaa(uv,texel);
     }
