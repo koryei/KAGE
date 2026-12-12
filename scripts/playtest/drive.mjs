@@ -99,11 +99,13 @@ function summarise(runs) {
       maxRollDegrees: degrees(Math.max(...column("roll").map(Math.abs))),
       maxPitchDegrees: degrees(Math.max(...column("pitch").map(Math.abs))),
       airborneSeconds: samples.filter((s) => s.airborne).length / 10,
-      highestMetres: Math.round(Math.max(...column("y")) * 10) / 10,
+      // Height of the car above sea level, so it includes the hill it is on.
+      highestElevationMetres: Math.round(Math.max(...column("y")) * 10) / 10,
       lowestHealth: Math.round(Math.min(...column("health")) * 100) / 100,
       dents: Math.max(...column("dents")),
       propsBroken: Math.max(...column("broken")),
-      physicsHz: Math.round(column("hz").at(-1)),
+      // Falls below 120 when frames are so slow that the game runs in slow motion.
+      slowestPhysicsHz: Math.round(Math.min(...column("hz"))),
     };
   }
   return out;
@@ -123,7 +125,11 @@ async function main() {
   const down = (...names) => Promise.all(names.map((n) => key("rawKeyDown", n)));
   const up = (...names) => Promise.all(names.map((n) => key("keyUp", n)));
 
+  // A lost graphics context still counts frames while drawing nothing, so a
+  // healthy looking frame rate proves nothing without this check.
+  let lost = false;
   const load = async (camera, place) => {
+    lost = false;
     const url = new URL(gameUrl);
     if (place) url.searchParams.set("at", place);
     if (camera) url.searchParams.set("cam", camera);
@@ -153,7 +159,16 @@ async function main() {
     await up(...keys);
   };
 
+  const checkGraphics = async (when) => {
+    const gone = await read(
+      "document.getElementById('game').getContext('webgl2').isContextLost()",
+    );
+    if (gone && !lost) errors.push(`the graphics context was lost (noticed at: ${when})`);
+    lost ||= gone;
+  };
+
   const shot = async (name, doing) => {
+    await checkGraphics(name);
     const { data } = await send("Page.captureScreenshot", { format: "jpeg", quality: 88 });
     await writeFile(path.join(outDir, `${name}.jpg`), Buffer.from(data, "base64"));
     const dashboard = (await read("document.body.innerText")).replace(/\s+/g, " ");
@@ -186,7 +201,10 @@ async function main() {
     await hold("corner", ["W"], 2.5);
     await hold("corner", ["W", "A"], 1);
     await shot("turning", "hard left at speed");
-    await hold("handbrake", ["W", "A", "SPACE"], 1);
+
+    await load(undefined, "runway");
+    await hold("run-up", ["W"], 2.5);
+    await hold("handbrake", ["A", "SPACE"], 1);
     await shot("handbrake", "handbrake slide: look for smoke and skid marks");
 
     await load(undefined, "spawn");
@@ -227,6 +245,7 @@ async function main() {
       JSON.stringify({ shots, errors, summary: summarise(runs) }, null, 2),
     );
     console.log(`${shots.length} screenshots, ${errors.length} errors`);
+    for (const error of errors) console.log(`  ${error.split("\n")[0]}`);
   } finally {
     close();
     await sleep(0.5);
