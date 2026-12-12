@@ -38,8 +38,11 @@ impl Post {
             gl.get_parameter_i32_slice(VIEWPORT, &mut viewport);
         }
         let size = (viewport[2].max(1), viewport[3].max(1));
-        let program =
-            super::build_program(gl, include_str!("sky.vert"), include_str!("post.frag"))?;
+        let program = super::build_program(
+            gl,
+            include_str!("../shaders/sky.vert"),
+            include_str!("../shaders/post.frag"),
+        )?;
         let targets = Targets::new(gl, size, format)
             .inspect_err(|_| unsafe { gl.delete_program(program) })?;
         Ok(Self {

@@ -66,20 +66,20 @@ fn build_program(
 
 impl Renderer {
     pub fn new(gl: glow::Context) -> Result<Renderer, String> {
-        let common = include_str!("common.glsl");
+        let common = include_str!("../shaders/common.glsl");
         let program = build_program(
             &gl,
-            include_str!("box.vert"),
-            &format!("{}\n{}", common, include_str!("box.frag")),
+            include_str!("../shaders/scene.vert"),
+            &format!("{}\n{}", common, include_str!("../shaders/scene.frag")),
         )?;
         let sky = build_program(
             &gl,
-            include_str!("sky.vert"),
-            &format!("{}\n{}", common, include_str!("sky.frag")),
+            include_str!("../shaders/sky.vert"),
+            &format!("{}\n{}", common, include_str!("../shaders/sky.frag")),
         )?;
         let depth = build_program(
             &gl,
-            include_str!("depth.vert"),
+            include_str!("../shaders/shadow.vert"),
             "#version 300 es\nprecision highp float; void main() {}",
         )?;
         let shadow = Shadow::new(&gl)?;
