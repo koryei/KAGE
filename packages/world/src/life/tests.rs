@@ -42,3 +42,15 @@ fn walkers_move_and_take_turns() {
     life.update(4., start, 0., &FlatGround);
     assert!(life.people().iter().all(|p| p.line.is_none()));
 }
+
+#[test]
+fn traffic_waits_for_a_car_beside_its_lane() {
+    let mut life = Life::new(square(), vec![]);
+    // Three metres off the lane: close enough to be clipped by a passing car.
+    let player = Vec3::new(30., 0., 3.);
+    life.update(60., player, 0., &FlatGround);
+    for car in life.cars() {
+        let delta = car.position - player;
+        assert!(delta.x.abs() > 3. || delta.z.abs() > 3.5, "{delta}");
+    }
+}
