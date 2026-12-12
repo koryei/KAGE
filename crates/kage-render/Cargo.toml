@@ -7,3 +7,4 @@ license.workspace = true
 [dependencies]
 glow = "0.16"
 glam = "0.29"
+kage-core = { path = "../kage-core" }

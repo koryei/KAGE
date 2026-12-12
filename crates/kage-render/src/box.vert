@@ -3,6 +3,8 @@ precision highp float;
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
 layout(location = 2) in vec3 color;
+layout(location = 3) in float material;
+flat out float kind;
 uniform mat4 model;
 uniform mat4 viewProj;
 out vec3 world;
@@ -14,5 +16,6 @@ void main() {
     world = p.xyz;
     faceNormal = transpose(inverse(mat3(model))) * normal;
     albedo = color;
+    kind = material;
     gl_Position = viewProj * p;
 }
