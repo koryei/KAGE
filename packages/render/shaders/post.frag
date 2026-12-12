@@ -134,7 +134,7 @@ void main() {
         c = vec3((logY+8.0)/14.0);
     } else if (mode == 4) {
         float mean = exp2(readColor(uv).r*14.0-8.0);
-        float target = clamp(.19/mean,.35,3.8);
+        float target = clamp(.19/mean,.22,3.8);
         float previous = gain(texture(extra,uv).rg);
         float scaled = mix(previous,target,weight)*255.0/4.0;
         c = vec3(floor(scaled)/255.0,fract(scaled),0.0);
