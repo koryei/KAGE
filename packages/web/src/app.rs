@@ -1,6 +1,7 @@
 use std::{cell::RefCell, collections::HashSet, rc::Rc};
 
 use glam::{Mat4, Vec3};
+mod hud;
 use kage_assets::vehicles::sports_car::{car_body_mesh, wheel_mesh};
 use kage_core::fixed_step::FixedStep;
 use kage_physics::vehicle::{CarInput, Vehicle};
@@ -19,6 +20,7 @@ mod camera;
 #[derive(Default)]
 struct Keys {
     held: HashSet<String>,
+    tuning: bool,
     reset: bool,
     toggle: bool,
 }
@@ -46,6 +48,15 @@ fn keyboard(window: &Window) -> Rc<RefCell<Keys>> {
         let state = keys.clone();
         let listener = Closure::<dyn FnMut(KeyboardEvent)>::new(move |event: KeyboardEvent| {
             let code = event.code();
+            if matches!(code.as_str(), "KeyT" | "F2") {
+                event.prevent_default();
+                if pressed && !event.repeat() {
+                    let mut keys = state.borrow_mut();
+                    *keys = Keys { tuning: !keys.tuning, ..Keys::default() };
+                }
+                return;
+            }
+            if state.borrow().tuning { return; }
             if !matches!(
                 code.as_str(),
                 "KeyW"
@@ -161,6 +172,7 @@ pub fn run() {
     let mut camera = camera::Camera::new(&window, car.position());
     let keys = keyboard(&window);
     let mut clock = FixedStep::new(1. / 120., 16);
+    let mut panel = hud::Hud::new(&document, starts);
     let mut previous = None;
     let mut fps = 0.;
     let mut history = std::collections::VecDeque::new();
@@ -198,6 +210,7 @@ pub fn run() {
             }
             heli.set_running(flying);
         }
+        panel.tune(keys.tuning, &mut car);
         let input = keys.input();
         let controls = HeliInput {
             pitch: input.throttle, turn: input.steer,
@@ -213,9 +226,11 @@ pub fn run() {
             let mut events = heli.step(&controls, step, &mut scene);
             if !flying && wet <= 0. {
                 events.extend(car.drive(&input, step, &mut scene));
+                panel.airtime(&car, step, now);
                 fx.skids(&car, ground);
             }
             for event in events {
+                panel.event(event, now);
                 match event {
                     Event::Crash { .. } => camera.hit(),
                     Event::Splash { .. } if wet <= 0. => wet = 2.,
@@ -241,6 +256,7 @@ pub fn run() {
         fx.draw(&mut renderer, &mut items, now);
         renderer.draw(&items, &[], view, eye, pos, (now * 0.001) as f32, w, h);
         fx.puffs(view, w, h);
+        panel.draw(&car, &heli, flying, &life, now);
         let kmh = velocity * 3.6;
         let rpm = if flying { heli.rotor_speed() * 344. } else { car.rpm() };
         let g = if flying { 0 } else { car.gear() };
@@ -255,6 +271,6 @@ pub fn run() {
         gear.set_text_content(Some(&label));
         let fill = if flying { heli.rotor_speed() } else { rpm / 7200. };
         revs.set_attribute("style", &format!("transform:scaleX({fill})")).unwrap();
-        counter.set_text_content(Some(&format!("{fps:.0} FPS")));
+        counter.set_text_content(Some(&format!("{fps:.0} FPS  ·  {hz} Hz")));
     });
 }
