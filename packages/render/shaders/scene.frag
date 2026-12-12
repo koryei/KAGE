@@ -199,8 +199,12 @@ void main() {
     float fresnel = pow(1.0-nv,5.0);
     float nl = dot(n,sun);
     float lit = visibility(nl);
-    vec3 direct = vec3(4.25,2.18,.88)*lit;
-    vec3 ambient = mix(vec3(.13,.085,.065),atmosphere(vec3(0,1,0))*1.25,.5+.5*n.y);
+    // A warm sun, but not so orange that sunlit asphalt reads as sand, and
+    // shade that takes only part of its colour from the blue sky.
+    vec3 direct = vec3(3.5,2.7,1.95)*lit;
+    vec3 overhead = atmosphere(vec3(0,1,0))*1.25;
+    overhead = mix(overhead,vec3(dot(overhead,vec3(.2126,.7152,.0722))),.5);
+    vec3 ambient = mix(vec3(.13,.095,.08),overhead,.5+.5*n.y);
     float rough = .78;
     if (id == 1) rough = mix(.86,.145,wet);
     if (id == 4 || id == 10) rough = .18;
@@ -223,7 +227,7 @@ void main() {
         vec2 uv = localPos.xz+localPos.y*vec2(.73,1.21);
         float flakes = smoothstep(.17,.44,grain(uv,104.0,aa));
         vec3 env = probe(r);
-        vec3 pigment = color*(.49+.44*nv)+base*env*(.19+.52*flakes);
+        vec3 pigment = color*(.49+.44*nv)+base*env*(.3+.2*flakes);
         color = mix(pigment,env*1.32,.046+.89*fresnel);
         color += direct*brdf(vec3(0),n,-ray,.13,0.0);
     } else if (id == 7) {
