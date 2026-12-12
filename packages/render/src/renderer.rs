@@ -2,7 +2,10 @@
 mod post;
 #[path = "probe.rs"]
 mod probe;
-use super::{passes::Shadow, Mat4, Vec3};
+use super::{
+    passes::{build_program, Shadow},
+    Mat4, Vec3,
+};
 use glow::HasContext;
 use std::cell::RefCell;
 
@@ -35,6 +38,8 @@ pub struct Renderer {
     program: glow::Program,
     sky: glow::Program,
     depth: glow::Program,
+    /// Lays down depth first, so each pixel is lit only once.
+    prepass: glow::Program,
     shadow: Shadow,
     middle: Shadow,
     far: Shadow,
@@ -43,42 +48,6 @@ pub struct Renderer {
     meshes: Vec<Mesh>,
     scratch: Vec<f32>,
     puffs: RefCell<streams::Puffs>,
-}
-
-fn build_program(
-    gl: &glow::Context,
-    vertex: &str,
-    fragment: &str,
-) -> Result<glow::Program, String> {
-    unsafe {
-        let program = gl.create_program()?;
-        for (kind, source) in [
-            (glow::VERTEX_SHADER, vertex),
-            (glow::FRAGMENT_SHADER, fragment),
-        ] {
-            let shader = gl
-                .create_shader(kind)
-                .inspect_err(|_| gl.delete_program(program))?;
-            gl.shader_source(shader, source);
-            gl.compile_shader(shader);
-            if !gl.get_shader_compile_status(shader) {
-                let error = gl.get_shader_info_log(shader);
-                gl.delete_shader(shader);
-                gl.delete_program(program);
-                return Err(error);
-            }
-            gl.attach_shader(program, shader);
-            // Attached shaders stay alive until the program releases them.
-            gl.delete_shader(shader);
-        }
-        gl.link_program(program);
-        if !gl.get_program_link_status(program) {
-            let error = gl.get_program_info_log(program);
-            gl.delete_program(program);
-            return Err(error);
-        }
-        Ok(program)
-    }
 }
 
 impl Renderer {
@@ -99,11 +68,16 @@ impl Renderer {
             include_str!("../shaders/shadow.vert"),
             "#version 300 es\nprecision highp float; void main() {}",
         )?;
+        let prepass = build_program(
+            &gl,
+            include_str!("../shaders/scene.vert"),
+            "#version 300 es\nprecision highp float; void main() {}",
+        )?;
         let shadow = Shadow::new(&gl)?;
         let far = Shadow::new(&gl).inspect_err(|_| unsafe {
             gl.delete_framebuffer(shadow.frame);
             gl.delete_texture(shadow.texture);
-            for p in [program, sky, depth] {
+            for p in [program, sky, depth, prepass] {
                 gl.delete_program(p);
             }
         })?;
@@ -112,7 +86,7 @@ impl Renderer {
                 gl.delete_framebuffer(map.frame);
                 gl.delete_texture(map.texture);
             }
-            for p in [program, sky, depth] {
+            for p in [program, sky, depth, prepass] {
                 gl.delete_program(p);
             }
         };
@@ -143,6 +117,7 @@ impl Renderer {
             program,
             sky,
             depth,
+            prepass,
             shadow,
             middle,
             far,
@@ -236,6 +211,15 @@ impl Renderer {
             post.begin(gl, (width, height));
             gl.clear(glow::DEPTH_BUFFER_BIT);
             sky(view_proj, eye);
+            // Buildings hide each other many times over downtown, and the lit
+            // shader is expensive: find the nearest surface before colouring.
+            gl.use_program(Some(self.prepass));
+            matrix(self.prepass, "viewProj", view_proj);
+            gl.color_mask(false, false, false, false);
+            self.geometry(self.prepass, items, None);
+            gl.color_mask(true, true, true, true);
+            gl.depth_func(glow::LEQUAL);
+            gl.depth_mask(false);
             atmosphere(self.program, eye);
             matrix(self.program, "farVP", far);
             matrix(self.program, "midVP", mid);
@@ -277,6 +261,8 @@ impl Renderer {
                 0,
             );
             self.geometry(self.program, items, None);
+            gl.depth_func(glow::LESS);
+            gl.depth_mask(true);
             gl.active_texture(glow::TEXTURE2);
             gl.bind_texture(glow::TEXTURE_CUBE_MAP, None);
             gl.active_texture(glow::TEXTURE1);
@@ -302,6 +288,7 @@ impl Drop for Renderer {
             self.gl.delete_program(self.program);
             self.gl.delete_program(self.sky);
             self.gl.delete_program(self.depth);
+            self.gl.delete_program(self.prepass);
             self.probe.destroy(&self.gl);
             self.gl.delete_framebuffer(self.middle.frame);
             self.gl.delete_texture(self.middle.texture);

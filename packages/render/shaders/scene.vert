@@ -11,6 +11,8 @@ out vec3 localPos;
 out vec3 world;
 out vec3 faceNormal;
 out vec3 albedo;
+// The depth pre-pass and the lit pass must land on exactly the same depths.
+invariant gl_Position;
 
 void main() {
     vec4 p = model * vec4(position, 1.0);
