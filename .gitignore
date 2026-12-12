@@ -1,0 +1,21 @@
+# Secrets: never commit these
+.env
+.env.*
+!.env.example
+
+# Atrui's local working folders and private planning notes
+.atrui/
+PLAN.private.md
+CLAUDE.local.md
+
+# Rust and web build output
+target/
+dist/
+node_modules/
+*.wasm.map
+
+# Logs and editor or system files
+*.log
+.DS_Store
+.vscode/
+.idea/
