@@ -23,9 +23,17 @@ impl Hud {
             doc: doc.clone(),
             panel: element("tuner").dyn_into().unwrap(),
             sliders: std::array::from_fn(|i| {
-                doc.get_element_by_id(&format!("t{i}")).unwrap().dyn_into().unwrap()
+                doc.get_element_by_id(&format!("t{i}"))
+                    .unwrap()
+                    .dyn_into()
+                    .unwrap()
             }),
-            map: canvas.get_context("2d").unwrap().unwrap().dyn_into().unwrap(),
+            map: canvas
+                .get_context("2d")
+                .unwrap()
+                .unwrap()
+                .dyn_into()
+                .unwrap(),
             roads: world::traffic_routes(),
             places,
             feed: Vec::new(),
@@ -53,7 +61,15 @@ impl Hud {
                 }
                 value
             });
-        car.set_tuning(Tuning { grip, power, brakes, springs, damping, anti_roll, steering });
+        car.set_tuning(Tuning {
+            grip,
+            power,
+            brakes,
+            springs,
+            damping,
+            anti_roll,
+            steering,
+        });
     }
 
     fn alert(&mut self, now: f64, message: String) {
@@ -68,8 +84,11 @@ impl Hud {
                 PropKind::Hydrant => "Hydrant burst",
                 PropKind::GlassPane => "Shop window smashed",
                 _ => return,
-            }.to_owned(),
-            Event::Crash { speed, .. } if speed >= 10. => format!("Crash · {:.0} km/h", speed * 3.6),
+            }
+            .to_owned(),
+            Event::Crash { speed, .. } if speed >= 10. => {
+                format!("Crash · {:.0} km/h", speed * 3.6)
+            }
             Event::Splash { .. } => "Splash".to_owned(),
             _ => return,
         };
@@ -94,7 +113,10 @@ impl Hud {
         self.text("feed", &lines.join("\n"));
         let people = life.people();
         let line = people.iter().find_map(|p| p.line.as_ref());
-        self.text("subtitle", &line.map(ToString::to_string).unwrap_or_default());
+        self.text(
+            "subtitle",
+            &line.map(ToString::to_string).unwrap_or_default(),
+        );
         let prompt = if flying {
             if heli.landed() {
                 "Space  lift off · E  exit helicopter"
@@ -110,8 +132,11 @@ impl Hud {
         self.text("health", &format!("Body  {:.0}%", car.health() * 100.));
         for (id, wheel) in ["fl", "fr", "rl", "rr"].into_iter().zip(car.wheels()) {
             let load = (wheel.load / 80.).clamp(0., 100.);
-            self.doc.get_element_by_id(id).unwrap()
-                .set_attribute("style", &format!("--load:{load:.0}%")).unwrap();
+            self.doc
+                .get_element_by_id(id)
+                .unwrap()
+                .set_attribute("style", &format!("--load:{load:.0}%"))
+                .unwrap();
         }
         self.minimap(car, heli.position(), flying);
     }
@@ -130,7 +155,11 @@ impl Hud {
         for road in &self.roads {
             for (i, &p) in road.iter().enumerate() {
                 let (x, y) = point(p);
-                if i == 0 { ctx.move_to(x, y); } else { ctx.line_to(x, y); }
+                if i == 0 {
+                    ctx.move_to(x, y);
+                } else {
+                    ctx.line_to(x, y);
+                }
             }
             ctx.close_path();
         }

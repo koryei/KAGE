@@ -1,6 +1,9 @@
 use super::*;
 use kage_assets::{aircraft::helicopter as craft, people, props, vehicles::wayno};
-use kage_core::{mesh::Mesh, sim::{dented, Breakable, PropKind}};
+use kage_core::{
+    mesh::Mesh,
+    sim::{dented, Breakable, PropKind},
+};
 use kage_render::MeshId;
 
 type Items = Vec<(MeshId, Mat4)>;
@@ -31,7 +34,15 @@ impl Models {
                 walkers.push(upload(&people::mesh(variant, pose)));
             }
         }
-        let kinds = [StreetLamp, Hydrant, GlassPane, Bench, Bin, Cone, TrafficLight];
+        let kinds = [
+            StreetLamp,
+            Hydrant,
+            GlassPane,
+            Bench,
+            Bin,
+            Cone,
+            TrafficLight,
+        ];
         Self {
             map: upload(&world::static_mesh()),
             body: upload(&pristine),
@@ -44,17 +55,29 @@ impl Models {
             traffic: upload(&wayno::body_mesh()),
             lidar: upload(&wayno::lidar_mesh()),
             people: walkers,
-            props: kinds.into_iter().map(|kind| (kind, upload(&props::mesh(kind)))).collect(),
+            props: kinds
+                .into_iter()
+                .map(|kind| (kind, upload(&props::mesh(kind))))
+                .collect(),
         }
     }
 
-    pub fn player(&mut self, renderer: &mut Renderer, items: &mut Items, car: &Vehicle, heli: &Helicopter) {
+    pub fn player(
+        &mut self,
+        renderer: &mut Renderer,
+        items: &mut Items,
+        car: &Vehicle,
+        heli: &Helicopter,
+    ) {
         if self.dents != car.dents().len() {
             self.dents = car.dents().len();
             let _ = renderer.update(self.body, &dented(&self.pristine, car.dents()));
         }
         items.push((self.map, Mat4::IDENTITY));
-        items.push((self.body, Mat4::from_rotation_translation(car.orientation(), car.position())));
+        items.push((
+            self.body,
+            Mat4::from_rotation_translation(car.orientation(), car.position()),
+        ));
         for wheel in car.wheels() {
             let transform = Mat4::from_translation(wheel.centre)
                 * Mat4::from_rotation_y(car.yaw() + wheel.steer_angle)
@@ -64,15 +87,34 @@ impl Models {
         let base = Mat4::from_rotation_translation(heli.orientation(), heli.position());
         let angle = heli.rotor_angle();
         items.push((self.heli, base));
-        items.push((self.rotor, base * Mat4::from_translation(craft::ROTOR_OFFSET) * Mat4::from_rotation_y(angle)));
-        items.push((self.tail, base * Mat4::from_translation(craft::TAIL_ROTOR_OFFSET) * Mat4::from_rotation_x(angle * 4.)));
+        items.push((
+            self.rotor,
+            base * Mat4::from_translation(craft::ROTOR_OFFSET) * Mat4::from_rotation_y(angle),
+        ));
+        items.push((
+            self.tail,
+            base * Mat4::from_translation(craft::TAIL_ROTOR_OFFSET)
+                * Mat4::from_rotation_x(angle * 4.),
+        ));
     }
 
-    pub fn street(&self, items: &mut Items, life: &Life, props: &[Breakable], pos: Vec3, time: f32) {
+    pub fn street(
+        &self,
+        items: &mut Items,
+        life: &Life,
+        props: &[Breakable],
+        pos: Vec3,
+        time: f32,
+    ) {
         let place = |p, yaw| Mat4::from_translation(p) * Mat4::from_rotation_y(yaw);
         for prop in props {
             if !prop.broken && prop.position.distance_squared(pos) <= 90_000. {
-                let id = self.props.iter().find(|(kind, _)| *kind == prop.kind).unwrap().1;
+                let id = self
+                    .props
+                    .iter()
+                    .find(|(kind, _)| *kind == prop.kind)
+                    .unwrap()
+                    .1;
                 items.push((id, place(prop.position, prop.yaw)));
             }
         }
