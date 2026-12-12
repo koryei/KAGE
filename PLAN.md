@@ -1,6 +1,6 @@
 # KAGE: Koryei's Advanced Game Engine, plan
 
-Status: **just started (December 2026).** Nothing is playable yet. This file is the public plan; it changes as we learn.
+Status: **an open-world proof is playable (December 2026).** Driving, crashing and helicopter flight work; the look has not passed the scorecard yet, and walking and jet flight are not built. This file is the public plan; it changes as we learn.
 
 ## 1. What we are making
 
@@ -58,7 +58,7 @@ to avoid clashing with other projects; folders stay plain.)
 | WGSL shaders, checked with `naga` in tests | Agents cannot see output, but they *can* run a shader validator. This catches most shader bugs without a GPU. |
 | `rapier3d` for rigid bodies, our own vehicle code on top | Rapier is proven and compiles to WASM. The car's feel is our own tuning code, not a library default. |
 | `trunk` + `wasm-bindgen` | Standard Rust-to-browser build. |
-| Fixed 128 Hz physics step with an accumulator | Deterministic and testable. Rendering runs at display rate and interpolates. |
+| Fixed 120 Hz physics step with an accumulator | Deterministic and testable. Rendering runs at display rate and interpolates. |
 | Assets: CC0 only (ambientCG, Poly Haven, Kenney) plus our own generated content | Safe to publish. No ripped GTA assets, ever. |
 
 ## 5. Graphics target (Phase 1)
@@ -78,7 +78,7 @@ exists from day one so we can always see how it runs.
 
 ## 6. Physics target (Phase 1) and how we test "feel" without eyes
 
-- 128 Hz fixed step.
+- 120 Hz fixed step.
 - 1,650 kg supercar, four-wheel raycast suspension with long travel.
 - Weight transfer: visible nose-dive when braking, squat on acceleration, body roll in corners.
 - Tyre model with slip-based grip curves, so the car can drift and recover.
