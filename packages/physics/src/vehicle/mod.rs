@@ -39,6 +39,8 @@ pub struct Vehicle {
     wet: bool,
     inverted: f32,
     rates: Vec3,
+    lean: Vec3,
+    lean_rate: Vec3,
     steer: f32,
     wheels: [WheelState; 4],
     engine: drivetrain::Engine,
@@ -93,6 +95,8 @@ impl Vehicle {
             wet: false,
             inverted: 0.,
             rates: Vec3::ZERO,
+            lean: Vec3::ZERO,
+            lean_rate: Vec3::ZERO,
             steer: 0.0,
             wheels: [WheelState::default(); 4],
             engine: drivetrain::Engine::default(),
@@ -105,7 +109,7 @@ impl Vehicle {
         self.pos - self.rot * Vec3::Y * HEIGHT
     }
     pub fn orientation(&self) -> Quat {
-        self.rot
+        self.rot * Quat::from_scaled_axis(self.lean)
     }
     pub fn velocity(&self) -> Vec3 {
         self.vel
@@ -114,7 +118,7 @@ impl Vehicle {
         self.vel.length()
     }
     pub fn forward(&self) -> Vec3 {
-        self.rot * Vec3::NEG_Z
+        self.orientation() * Vec3::NEG_Z
     }
     pub fn yaw(&self) -> f32 {
         let f = self.forward();
@@ -204,6 +208,7 @@ impl Vehicle {
         self.steer += (lock * axis(input.steer) - self.steer) * 6. * dt;
         let (drive, brake) = self.engine.update(axis(input.throttle), -v.z, dt);
         let mut force = -self.vel * (0.51 * speed + 2.) - Vec3::Y * MASS * GRAVITY;
+        let mut traction = Vec3::ZERO;
         let mut moment = Vec3::ZERO;
         let contacts = self.suspension(scene.ground);
         let mut wet = false;
@@ -237,11 +242,21 @@ impl Vehicle {
                 brake: brake * self.tuning.brakes * if rear { 3100. } else { 5100. },
             };
             let tyre = tyres::contact(w, local, w.load * grip * self.tuning.grip, demand, dt);
-            let f = normal * w.load + rot * (tyre - up * tyre.dot(up));
+            let tangent = tyre - up * tyre.dot(up);
+            traction += tangent;
+            let f = normal * w.load + rot * tangent;
             force += f;
             moment += arm.cross(f);
         }
         self.wet = wet;
+        // Spring the visible body separately so it cannot unload a wheel on a crest.
+        // Only tyre forces drive it, not gravity or landing shocks.
+        let accel = traction / MASS;
+        let pitch = (-0.0035 * accel.z).clamp(-0.035, 0.025);
+        let roll = (0.011 * accel.x).clamp(-0.071, 0.071);
+        let target = Vec3::new(pitch, 0., roll);
+        self.lean_rate += ((target - self.lean) * 144. - self.lean_rate * 5.5) * dt;
+        self.lean += self.lean_rate * dt;
         let inertia = Vec3::new(2350., YAW_INERTIA, 680.);
         let gyro = self.rates.cross(inertia * self.rates);
         self.rates += (rot.conjugate() * moment - gyro) / inertia * dt;
