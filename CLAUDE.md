@@ -1,0 +1,13 @@
+# KAGE: project rules for AI assistants and contributors
+
+KAGE (Koryei's Advanced Game Engine) is a Rust, WebAssembly and WebGPU open-world engine. The goal of the first phase is a driving, flying and walking proof, tested in Chrome, with GTA 5-style lighting and GTA 4-style vehicle weight. The plan is in [`PLAN.md`](PLAN.md).
+
+## Rules
+- Cargo workspace; members live in `packages/` (core, render, physics, world, assets, web). Say "package", not "crate".
+- Keep functions short and clear. Write comments in plain language that explain why, not only what.
+- No function keys in the game (MacBook keyboards). No Cmd or Ctrl shortcuts either.
+- Assets must be CC0 or clearly licensed. Never add ripped game assets or real-world car badges and names.
+- Never commit secrets. Keys live in a git-ignored `.env`; `.env.example` holds placeholders only.
+- One module per change, about 300 lines at most per file, and every change has a command that proves it (`cargo check`, `cargo test`, a shader validation test).
+- Never commit to `main`; use a branch and a pull request. Commit messages follow Conventional Commits.
+- Phase 1 ends at Gate G1 (the scorecard in `PLAN.md`). Do not start Phase 2 work before it passes.
