@@ -2,7 +2,12 @@ use super::*;
 use kage_core::sim::FlatGround;
 
 fn square() -> Vec<Vec<Vec3>> {
-    vec![vec![Vec3::ZERO, Vec3::X * 50., Vec3::new(50., 0., 50.), Vec3::Z * 50.]]
+    vec![vec![
+        Vec3::ZERO,
+        Vec3::X * 50.,
+        Vec3::new(50., 0., 50.),
+        Vec3::Z * 50.,
+    ]]
 }
 
 #[test]
