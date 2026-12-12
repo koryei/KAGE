@@ -118,7 +118,9 @@ pub(super) fn props() -> Vec<Breakable> {
             })
         };
         for j in -4..=4 {
-            put(GlassPane, 0., j as f32 * 2., v(0.06, 1.35, 0.98));
+            // Deeper than the pane looks, so it is hit before the door frames that
+            // stand just in front of it.
+            put(GlassPane, 0., j as f32 * 2., v(0.22, 1.35, 0.98));
         }
         put(StreetLamp, -6., 0., v(0.14, 2.9, 0.14));
         let (kind, size) = match i % 4 {
