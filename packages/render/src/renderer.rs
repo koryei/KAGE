@@ -19,7 +19,11 @@ pub struct Particle {
     pub color: [f32; 4],
 }
 
+#[path = "streams.rs"]
+mod streams;
+
 struct Mesh {
+    capacity: usize,
     array: glow::VertexArray,
     buffer: glow::Buffer,
     count: i32,
@@ -37,6 +41,8 @@ pub struct Renderer {
     probe: probe::Probe,
     post: RefCell<post::Post>,
     meshes: Vec<Mesh>,
+    scratch: Vec<f32>,
+    puffs: RefCell<streams::Puffs>,
 }
 
 fn build_program(
@@ -121,6 +127,11 @@ impl Renderer {
             probe.destroy(&gl);
             cleanup();
         })?);
+        let puffs = RefCell::new(streams::Puffs::new(&gl).inspect_err(|_| {
+            post.borrow().destroy(&gl);
+            probe.destroy(&gl);
+            cleanup();
+        })?);
         unsafe {
             gl.enable(glow::DEPTH_TEST);
             gl.enable(glow::CULL_FACE);
@@ -138,54 +149,9 @@ impl Renderer {
             probe,
             post,
             meshes: Vec::new(),
+            scratch: Vec::new(),
+            puffs,
         })
-    }
-
-    pub fn upload(&mut self, mesh: &kage_core::mesh::Mesh) -> Result<MeshId, String> {
-        let count = i32::try_from(mesh.vertices.len()).map_err(|_| "Too many vertices")?;
-        let mut data = Vec::with_capacity(mesh.vertices.len() * 10);
-        for v in &mesh.vertices {
-            data.extend(v.position);
-            data.extend(v.normal);
-            data.extend(v.color);
-            data.push(v.material);
-        }
-        let gl = &self.gl;
-        let id = MeshId(self.meshes.len());
-        unsafe {
-            let array = gl.create_vertex_array()?;
-            let buffer = gl
-                .create_buffer()
-                .inspect_err(|_| gl.delete_vertex_array(array))?;
-            gl.bind_vertex_array(Some(array));
-            gl.bind_buffer(glow::ARRAY_BUFFER, Some(buffer));
-            // The initialized floats stay alive until GL copies their bytes.
-            let bytes = std::slice::from_raw_parts(
-                data.as_ptr().cast::<u8>(),
-                std::mem::size_of_val(data.as_slice()),
-            );
-            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STATIC_DRAW);
-            for index in 0..4 {
-                gl.enable_vertex_attrib_array(index);
-                gl.vertex_attrib_pointer_f32(
-                    index,
-                    if index == 3 { 1 } else { 3 },
-                    glow::FLOAT,
-                    false,
-                    40,
-                    index as i32 * 12,
-                );
-            }
-            gl.bind_vertex_array(None);
-            gl.bind_buffer(glow::ARRAY_BUFFER, None);
-            self.meshes.push(Mesh {
-                array,
-                buffer,
-                count,
-                painted: mesh.vertices.iter().any(|v| v.material == 5.0),
-            });
-        }
-        Ok(id)
     }
 
     fn geometry(&self, program: glow::Program, items: &[(MeshId, Mat4)], exclude: Option<Vec3>) {
@@ -209,30 +175,16 @@ impl Renderer {
         }
     }
 
-    /// Replaces a mesh's triangles, for dents and growing skid marks.
-    pub fn update(&mut self, id: MeshId, mesh: &kage_core::mesh::Mesh) -> Result<(), String> {
-        self.upload(mesh)?;
-        let Some(fresh) = self.meshes.pop() else {
-            return Err("the new mesh was not stored".into());
-        };
-        let old = std::mem::replace(&mut self.meshes[id.0], fresh);
-        unsafe {
-            self.gl.delete_vertex_array(old.array);
-            self.gl.delete_buffer(old.buffer);
-        }
-        Ok(())
-    }
-
     /// `time` is seconds since the page opened, for water and other motion.
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &self,
         items: &[(MeshId, Mat4)],
-        _particles: &[Particle],
+        particles: &[Particle],
         view_proj: Mat4,
         eye: Vec3,
         focus: Vec3,
-        _time: f32,
+        time: f32,
         width: i32,
         height: i32,
     ) {
@@ -288,6 +240,7 @@ impl Renderer {
             matrix(self.program, "farVP", far);
             matrix(self.program, "midVP", mid);
             let u = |name| gl.get_uniform_location(self.program, name);
+            gl.uniform_1_f32(u("time").as_ref(), time);
             gl.uniform_3_f32(u("focus").as_ref(), focus.x, focus.y, focus.z);
             // Project the chassis footprint onto horizontal receivers, independent of camera yaw.
             let mut centers = [0.0; 24];
@@ -329,6 +282,7 @@ impl Renderer {
             gl.bind_texture(glow::TEXTURE_2D, None);
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, None);
+            self.puffs.borrow_mut().draw(gl, particles, view_proj);
             post.finish(gl, (width, height), view_proj);
             gl.use_program(None);
         }
@@ -338,6 +292,7 @@ impl Renderer {
 impl Drop for Renderer {
     fn drop(&mut self) {
         unsafe {
+            self.puffs.get_mut().destroy(&self.gl);
             self.post.get_mut().destroy(&self.gl);
             for mesh in &self.meshes {
                 self.gl.delete_vertex_array(mesh.array);

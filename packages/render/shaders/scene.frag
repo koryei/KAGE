@@ -4,6 +4,7 @@ uniform mat4 lightVP, midVP, farVP;
 uniform highp sampler2D midMap, farMap;
 uniform highp samplerCube environment;
 uniform vec3 focus;
+uniform float time;
 uniform highp sampler2D shadowMap;
 
 float shadow(highp sampler2D mapDepth, mat4 vp, float cosine, float scale) {
@@ -135,9 +136,63 @@ vec3 brdf(vec3 base, vec3 n, vec3 v, float rough, float metal) {
     return nl*((1.0-f)*(1.0-metal)*base+distribution*smith*f);
 }
 
+// Fade subpixel noise to its mean before applying material thresholds.
+float grain(vec2 p, float frequency, float aa) {
+    return (valueNoise(p*frequency)-.5)*(1.0-smoothstep(.14,.52,aa*frequency));
+}
+
+float joint(vec2 p, float width, float aa) {
+    vec2 d = abs(fract(p+.5)-.5);
+    return (1.0-smoothstep(width-aa,width+aa,min(d.x,d.y)))
+        * min(1.0,width/aa)*(1.0-smoothstep(.12,.5,aa));
+}
+
 void main() {
     vec3 n = normalize(faceNormal);
     vec3 ray = normalize(world-eye);
+    float aa = max(.002,length(fwidth(world))*.45);
+    float detail = 1.0-smoothstep(.08,.5,aa);
+    vec3 base = albedo;
+    int id = int(kind+.5);
+    float wet = 0.0;
+    if (id == 1) {
+        vec2 uv = world.xz;
+        float patches = .5+grain(uv,.34,aa)+.31*grain(uv,1.95,aa);
+        float grit = grain(uv,36.0,aa);
+        float aggregate = grain(uv,8.5,aa);
+        float lane = min(abs(uv.x),abs(uv.y));
+        float track = abs(abs(mod(lane,3.7)-1.85)-.83);
+        float wear = (1.0-smoothstep(.07,.39+aa,track))*detail;
+        float moisture = patches+.12*aggregate-.09*wear;
+        float damp = smoothstep(.54,.76,moisture);
+        wet = smoothstep(.755-aa*.13,.81+aa*.13,moisture);
+
+        vec2 cell = uv/4.0;
+        vec2 box = abs(fract(cell)-.5)-vec2(.27,.15);
+        float repair = step(.76,hash(floor(cell)))*detail*
+            (1.0-smoothstep(-aa,aa,max(box.x,box.y)*4.0+.065*aggregate));
+        float seam = abs(grain(uv,.87,aa)+.14*grain(uv,5.0,aa));
+        float crack = (1.0-smoothstep(.004,.012+aa,seam))*min(1.0,.012/aa)
+            *smoothstep(.4,.65,patches)*(1.0-repair)*detail;
+        base *= .64*(.88+.28*patches+.74*grit+.36*aggregate-.14*wear)
+            *(1.0-.28*repair-.54*crack)*(1.0-.3*damp-.23*wet);
+        vec2 slope = vec2(grit+.35*aggregate,grain(uv+13.7,32.0,aa));
+        n = normalize(n+vec3(slope.x,0.0,slope.y)*mix(.32,.012,wet));
+        wet = max(wet,.43*damp);
+    } else if (id == 2 || id == 3) {
+        vec2 uv = abs(n.y)>.7 ? world.xz : vec2(dot(world.xz,vec2(n.z,-n.x)),world.y);
+        float scale = id == 2 ? .72 : 3.2;
+        float stain = smoothstep(.08,.35,grain(uv*vec2(1.3,.38),1.0,aa)+.2*grain(uv,5.0,aa));
+        base *= (.91+.19*grain(uv,3.0,aa)+.12*grain(uv,16.0,aa))
+            *(1.0-.25*stain-.46*joint(uv/scale,.012/scale,aa/scale));
+    } else if (id == 10) {
+        vec2 uv = world.xz;
+        vec2 drift = vec2(.22,-.13)*time;
+        vec2 wave = vec2(grain(uv+drift,1.5,aa),grain(uv-drift.yx,2.1,aa));
+        wave += .35*vec2(grain(uv-drift,6.0,aa),grain(uv+drift.yx,8.0,aa));
+        n = normalize(n+.21*vec3(wave.x,0.0,wave.y));
+        base = vec3(.006,.054,.082)+.08*albedo;
+    }
     vec3 r = reflect(ray,n);
     float nv = clamp(dot(-ray,n),0.0,1.0);
     float fresnel = pow(1.0-nv,5.0);
@@ -145,38 +200,15 @@ void main() {
     float lit = visibility(nl);
     vec3 direct = vec3(4.25,2.18,.88)*lit;
     vec3 ambient = mix(vec3(.13,.085,.065),atmosphere(vec3(0,1,0))*1.25,.5+.5*n.y);
-    float aa = max(.002,length(fwidth(world))*.45);
-    float detail = 1.0-smoothstep(.08,.5,aa);
-    vec3 base = albedo;
-    int id = int(kind+.5);
-    float wet = 0.0;
-    float grit = 0.0;
-    if (id == 1) {
-        vec2 uv = world.xz;
-        float patches = valueNoise(uv*.34)+.31*(valueNoise(uv*1.95)-.5);
-        grit = (valueNoise(uv*36.0)-.5)*(1.0-smoothstep(.009,.047,aa));
-        float aggregate = (valueNoise(uv*8.5)-.5)*(1.0-smoothstep(.035,.15,aa));
-        float lane = min(abs(uv.x),abs(uv.y));
-        float track = abs(abs(mod(lane,3.7)-1.85)-.83);
-        float wear = 1.0-smoothstep(.07,.39,track);
-        wet = smoothstep(.68,.87,patches+.14*aggregate)*(.85-.48*wear);
-        base *= .64*(.88+.28*patches+.89*grit+.42*aggregate-.14*wear-.24*wet);
-    } else if (id == 2) {
-        vec2 tile = abs(fract(world.xz/.72)-.5);
-        base *= (.74+.3*valueNoise(world.xz*3.0))*(1.0-.48*detail*smoothstep(.48-aa,.48+aa,max(tile.x,tile.y)));
-    } else if (id == 3 && abs(n.y)<.15) {
-        vec2 uv = vec2(dot(world.xz,vec2(n.z,-n.x)),world.y);
-        base *= .78+.27*valueNoise(uv*vec2(1.3,.24))+.12*detail*(valueNoise(uv*8.0)-.5);
-    }
     float rough = .78;
-    if (id == 1) rough = mix(.86,.23,wet);
+    if (id == 1) rough = mix(.86,.145,wet);
     if (id == 4 || id == 10) rough = .18;
-    if (id == 5) rough = .24;
+    if (id == 5) rough = .34;
     if (id == 7) rough = .32;
     float metal = id == 7 ? .94 : 0.0;
     vec3 color = base*ambient*(1.0-metal)+direct*brdf(base,n,-ray,rough,metal);
     if (id == 1) {
-        if (wet>.005) color += .19*wet*fresnel*probe(normalize(r+vec3(grit*.085,0.0,grit*.04)));
+        if (wet>.005) color += wet*(.045+.82*fresnel)*probe(r);
     } else if (id == 3 && abs(n.y)<.15) {
         color = mix(color,facade(color,n,ray,r,aa,false),1.0-smoothstep(.45,1.5,aa));
     } else if (id == 4) {
@@ -188,21 +220,23 @@ void main() {
     } else if (id == 5) {
         // Object-space particles stay attached to the moving panels.
         vec2 uv = localPos.xz+localPos.y*vec2(.73,1.21);
-        float flakes = smoothstep(.67,.94,valueNoise(uv*104.0))*(1.0-smoothstep(.004,.018,aa));
+        float flakes = smoothstep(.17,.44,grain(uv,104.0,aa));
         vec3 env = probe(r);
         vec3 pigment = color*(.49+.44*nv)+base*env*(.19+.52*flakes);
         color = mix(pigment,env*1.32,.046+.89*fresnel);
+        color += direct*brdf(vec3(0),n,-ray,.13,0.0);
     } else if (id == 7) {
         color += probe(r)*mix(base,vec3(1),fresnel)*.72;
     } else if (id == 10) {
-        color += probe(r)*(.04+.9*fresnel);
+        float reflection = .021+.979*fresnel;
+        color = mix(base*ambient,sky(r),reflection)+direct*brdf(base,n,-ray,.16,0.0);
     } else if (id == 8) {
         color += base*7.0;
     } else if (id == 9) {
         color += base*vec3(.98,.74,.29)*max(-nl,0.0)*(.35+.65*lit);
     }
     if (n.y>.85 && id<=2) color *= groundAO();
-    else color *= .43+.57*smoothstep(.12,1.15,world.y);
+    else if (id != 10) color *= .43+.57*smoothstep(.12,1.15,world.y);
     float dist = distance(world,eye);
     float fog = 1.0-exp(-.00148*max(0.0,dist-9.0));
     vec3 haze = atmosphere(ray);
