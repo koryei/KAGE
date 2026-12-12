@@ -73,6 +73,10 @@ impl Hud {
     }
 
     fn alert(&mut self, now: f64, message: String) {
+        // One line per kind of news: a second bump replaces the first crash line.
+        let crash = message.starts_with("Crash");
+        self.feed
+            .retain(|(_, line)| *line != message && !(crash && line.starts_with("Crash")));
         self.feed.insert(0, (now + 3800., message));
         self.feed.truncate(3);
     }
