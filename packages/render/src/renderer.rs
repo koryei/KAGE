@@ -32,6 +32,7 @@ pub struct Renderer {
     sky: glow::Program,
     depth: glow::Program,
     shadow: Shadow,
+    middle: Shadow,
     far: Shadow,
     probe: probe::Probe,
     post: RefCell<post::Post>,
@@ -100,7 +101,7 @@ impl Renderer {
                 gl.delete_program(p);
             }
         })?;
-        let cleanup = || unsafe {
+        let release = || unsafe {
             for map in [&shadow, &far] {
                 gl.delete_framebuffer(map.frame);
                 gl.delete_texture(map.texture);
@@ -108,6 +109,12 @@ impl Renderer {
             for p in [program, sky, depth] {
                 gl.delete_program(p);
             }
+        };
+        let middle = Shadow::new(&gl).inspect_err(|_| release())?;
+        let cleanup = || unsafe {
+            release();
+            gl.delete_framebuffer(middle.frame);
+            gl.delete_texture(middle.texture);
         };
         let probe = probe::Probe::new(&gl).inspect_err(|_| cleanup())?;
         let post = RefCell::new(post::Post::new(&gl).inspect_err(|_| {
@@ -126,6 +133,7 @@ impl Renderer {
             sky,
             depth,
             shadow,
+            middle,
             far,
             probe,
             post,
@@ -249,9 +257,10 @@ impl Renderer {
                 let s = super::SUN.normalize();
                 gl.uniform_3_f32(u("sun").as_ref(), s.x, s.y, s.z);
             };
-            let far = super::cascade(focus, 320.0);
+            let mid = super::cascade(focus, 60.0);
+            let far = super::cascade(focus, 300.0);
             gl.use_program(Some(self.depth));
-            for (map, vp) in [(&self.shadow, light), (&self.far, far)] {
+            for (map, vp) in [(&self.shadow, light), (&self.middle, mid), (&self.far, far)] {
                 map.begin(gl);
                 matrix(self.depth, "lightVP", vp);
                 self.geometry(self.depth, items, None);
@@ -277,14 +286,28 @@ impl Renderer {
             sky(view_proj, eye);
             atmosphere(self.program, eye);
             matrix(self.program, "farVP", far);
+            matrix(self.program, "midVP", mid);
             let u = |name| gl.get_uniform_location(self.program, name);
             gl.uniform_3_f32(u("focus").as_ref(), focus.x, focus.y, focus.z);
             // Project the chassis footprint onto horizontal receivers, independent of camera yaw.
-            let axis = items
-                .iter()
-                .find(|(id, _)| self.meshes[id.0].painted)
-                .map_or(Vec3::ZERO, |(_, m)| m.x_axis.truncate());
-            gl.uniform_2_f32(u("carRight").as_ref(), axis.x, axis.z);
+            let mut centers = [0.0; 24];
+            let mut axes = [0.0; 16];
+            let mut count = 0;
+            for (i, (_, m)) in items.iter()
+                .filter(|(id, _)| self.meshes[id.0].painted)
+                .take(8)
+                .enumerate()
+            {
+                centers[i*3..i*3+3].copy_from_slice(&m.w_axis.truncate().to_array());
+                axes[i*2..i*2+2].copy_from_slice(&[m.x_axis.x, m.x_axis.z]);
+                count += 1;
+            }
+            gl.uniform_1_i32(u("carCount").as_ref(), count);
+            gl.uniform_3_f32_slice(u("centers[0]").as_ref(), &centers);
+            gl.uniform_2_f32_slice(u("axes[0]").as_ref(), &axes);
+            gl.active_texture(glow::TEXTURE3);
+            gl.bind_texture(glow::TEXTURE_2D, Some(self.middle.texture));
+            gl.uniform_1_i32(u("midMap").as_ref(), 3);
             gl.active_texture(glow::TEXTURE2);
             gl.bind_texture(glow::TEXTURE_CUBE_MAP, Some(self.probe.texture));
             gl.uniform_1_i32(u("environment").as_ref(), 2);
@@ -324,6 +347,8 @@ impl Drop for Renderer {
             self.gl.delete_program(self.sky);
             self.gl.delete_program(self.depth);
             self.probe.destroy(&self.gl);
+            self.gl.delete_framebuffer(self.middle.frame);
+            self.gl.delete_texture(self.middle.texture);
             self.gl.delete_framebuffer(self.far.frame);
             self.gl.delete_texture(self.far.texture);
             self.gl.delete_framebuffer(self.shadow.frame);

@@ -121,7 +121,7 @@ impl Post {
             gl.bind_texture(TEXTURE_2D, Some(t.effects[1].color));
             let mut src = &t.scene;
             for (i, dst) in t.down.iter().enumerate() {
-                pass(if i == 0 { 0 } else { 1 }, Some(dst), &[src]);
+                pass(if i == 0 { 0 } else { 9 }, Some(dst), &[src]);
                 src = dst;
             }
             for (dst, detail) in t.up.iter().zip(&t.down).rev() {

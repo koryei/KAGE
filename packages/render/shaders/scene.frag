@@ -1,7 +1,7 @@
 in vec3 world, faceNormal, albedo;
 flat in float kind;
-uniform mat4 lightVP, farVP;
-uniform highp sampler2D farMap;
+uniform mat4 lightVP, midVP, farVP;
+uniform highp sampler2D midMap, farMap;
 uniform highp samplerCube environment;
 uniform vec3 focus;
 uniform highp sampler2D shadowMap;
@@ -27,10 +27,13 @@ float visibility(float cosine) {
     if (cosine <= 0.0) return 0.0;
     float d = distance(world,focus);
     if (d >= 300.0) return 1.0;
-    float a = 1.0, b = 1.0;
-    if (d < 39.0) a = shadow(shadowMap,lightVP,cosine,1.0);
-    if (d > 31.0) b = shadow(farMap,farVP,cosine,8.0);
-    return mix(mix(a,b,smoothstep(31.0,39.0,d)),1.0,smoothstep(255.0,300.0,d));
+    float a = 1.0, b = 1.0, c = 1.0;
+    if (d < 11.9) a = shadow(shadowMap,lightVP,cosine,.30);
+    if (d > 9.5 && d < 59.5) b = shadow(midMap,midVP,cosine,1.5);
+    if (d > 49.0) c = shadow(farMap,farVP,cosine,7.5);
+    float nearLit = mix(a,b,smoothstep(9.5,11.9,d));
+    float sunLit = mix(nearLit,c,smoothstep(49.0,59.5,d));
+    return mix(sunLit,1.0,smoothstep(270.0,300.0,d));
 }
 
 vec3 probe(vec3 r) {
@@ -39,7 +42,9 @@ vec3 probe(vec3 r) {
 }
 
 in vec3 localPos;
-uniform vec2 carRight;
+uniform int carCount;
+uniform vec3 centers[8];
+uniform vec2 axes[8];
 
 // Ray from the pane to the first side, ceiling, floor or back of a virtual room.
 vec3 interior(vec2 p, vec2 halfSize, vec3 view, float seed, bool shop) {
@@ -97,17 +102,37 @@ float groundAO() {
     float curb = length(vec2(across-8.0,max(8.0-along,0.0)));
     float ao = .38+.62*smoothstep(0.0,.43,curb);
     ao *= 1.0-.34*smoothstep(10.8,13.4,across);
-    float axisLength = length(carRight);
-    if (axisLength>.1) {
-        vec2 delta = world.xz-focus.xz;
+    for (int i=0; i<carCount; ++i) {
+        vec2 delta = world.xz-centers[i].xz;
+        if (dot(delta,delta)>16.0 || world.y>centers[i].y+.25) continue;
+        vec2 carRight = axes[i];
+        float axisLength = length(carRight);
+        if (axisLength<.1) continue;
         vec2 q = abs(vec2(dot(delta,carRight),dot(delta,vec2(-carRight.y,carRight.x))))/axisLength;
-        float lift = max(0.0,focus.y-world.y-.12);
+        float lift = max(0.0,centers[i].y-world.y-.12);
         float dist = length(max(q-vec2(.69,1.86),vec2(0.0)));
         float body = 1.0-smoothstep(.02,.91+lift,dist);
         float tire = 1.0-smoothstep(.075,.39,length(q-vec2(.83,1.32)));
         ao *= 1.0-max(.94*body,.99*tire)/(1.0+lift*2.0);
     }
     return ao;
+}
+
+// GGX distribution, correlated Smith visibility and Schlick Fresnel.
+vec3 brdf(vec3 base, vec3 n, vec3 v, float rough, float metal) {
+    float nl = max(dot(n,sun),0.0);
+    if (nl <= 0.0) return vec3(0);
+    vec3 h = normalize(v+sun);
+    float nv = max(dot(n,v),.001);
+    float nh = clamp(dot(n,h),0.0,1.0);
+    float a2 = rough*rough*rough*rough;
+    float denom = nh*nh*(a2-1.0)+1.0;
+    float distribution = a2/(denom*denom);
+    float smith = .5/(nl*sqrt(nv*nv*(1.0-a2)+a2)+nv*sqrt(nl*nl*(1.0-a2)+a2));
+    vec3 f0 = mix(vec3(.04),base,metal);
+    vec3 f = f0+(1.0-f0)*pow(1.0-clamp(dot(v,h),0.0,1.0),5.0);
+    // Incident sunlight is supplied in units of irradiance / pi.
+    return nl*((1.0-f)*(1.0-metal)*base+distribution*smith*f);
 }
 
 void main() {
@@ -119,7 +144,7 @@ void main() {
     float nl = dot(n,sun);
     float lit = visibility(nl);
     vec3 direct = vec3(4.25,2.18,.88)*lit;
-    vec3 ambient = mix(vec3(.13,.085,.065),vec3(.285,.395,.64),.5+.5*n.y);
+    vec3 ambient = mix(vec3(.13,.085,.065),atmosphere(vec3(0,1,0))*1.25,.5+.5*n.y);
     float aa = max(.002,length(fwidth(world))*.45);
     float detail = 1.0-smoothstep(.08,.5,aa);
     vec3 base = albedo;
@@ -143,11 +168,15 @@ void main() {
         vec2 uv = vec2(dot(world.xz,vec2(n.z,-n.x)),world.y);
         base *= .78+.27*valueNoise(uv*vec2(1.3,.24))+.12*detail*(valueNoise(uv*8.0)-.5);
     }
-    vec3 color = base*(ambient+direct*max(nl,0.0));
-    float spec = clamp(dot(r,sun),0.0,1.0)*step(0.0,nl);
+    float rough = .78;
+    if (id == 1) rough = mix(.86,.23,wet);
+    if (id == 4 || id == 10) rough = .18;
+    if (id == 5) rough = .24;
+    if (id == 7) rough = .32;
+    float metal = id == 7 ? .94 : 0.0;
+    vec3 color = base*ambient*(1.0-metal)+direct*brdf(base,n,-ray,rough,metal);
     if (id == 1) {
         if (wet>.005) color += .19*wet*fresnel*probe(normalize(r+vec3(grit*.085,0.0,grit*.04)));
-        color += direct*(.009+.16*wet)*pow(spec,42.0);
     } else if (id == 3 && abs(n.y)<.15) {
         color = mix(color,facade(color,n,ray,r,aa,false),1.0-smoothstep(.45,1.5,aa));
     } else if (id == 4) {
@@ -156,27 +185,26 @@ void main() {
         } else {
             color = mix(color*.35,probe(r),.24+.68*fresnel);
         }
-        color += direct*4.0*pow(spec,320.0);
     } else if (id == 5) {
         // Object-space particles stay attached to the moving panels.
         vec2 uv = localPos.xz+localPos.y*vec2(.73,1.21);
         float flakes = smoothstep(.67,.94,valueNoise(uv*104.0))*(1.0-smoothstep(.004,.018,aa));
         vec3 env = probe(r);
         vec3 pigment = color*(.49+.44*nv)+base*env*(.19+.52*flakes);
-        pigment += base*direct*(.46+flakes*2.0)*pow(spec,34.0);
         color = mix(pigment,env*1.32,.046+.89*fresnel);
-        color += direct*8.0*pow(spec,480.0);
     } else if (id == 7) {
-        color += direct*pow(spec,80.0)*1.5;
+        color += probe(r)*mix(base,vec3(1),fresnel)*.72;
+    } else if (id == 10) {
+        color += probe(r)*(.04+.9*fresnel);
     } else if (id == 8) {
         color += base*7.0;
     } else if (id == 9) {
         color += base*vec3(.98,.74,.29)*max(-nl,0.0)*(.35+.65*lit);
     }
-    if (world.y<.19 && n.y>.9 && id<=2) color *= groundAO();
+    if (n.y>.85 && id<=2) color *= groundAO();
     else color *= .43+.57*smoothstep(.12,1.15,world.y);
     float dist = distance(world,eye);
     float fog = 1.0-exp(-.00148*max(0.0,dist-9.0));
-    vec3 haze = mix(vec3(.46,.57,.76),sky(ray),.56);
+    vec3 haze = atmosphere(ray);
     pixel = vec4(max(mix(color,haze,fog),vec3(0)),1.0);
 }

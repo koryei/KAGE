@@ -14,8 +14,32 @@ vec3 bright(vec3 c) {
     return c * max(0.0, peak-threshold) / max(.001,peak);
 }
 
-vec3 film(vec3 x) {
-    return ((x*(.15*x+.05)+.004)/(x*(.15*x+.5)+.06))-.02/.3;
+vec3 aces(vec3 x) {
+    x = min(x,vec3(256.0));
+    return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.0,1.0);
+}
+
+vec3 srgb(vec3 x) {
+    return mix(12.92*x,1.055*pow(x,vec3(1.0/2.4))-.055,greaterThan(x,vec3(.0031308)));
+}
+
+vec3 tap(vec2 uv) {
+    vec3 c = readColor(uv);
+    return mode == 0 ? bright(c) : c;
+}
+
+vec3 kawaseDown(vec2 uv, vec2 d) {
+    vec3 sum = 4.0*tap(uv)+tap(uv+d)+tap(uv-d);
+    d.x = -d.x;
+    return (sum+tap(uv+d)+tap(uv-d))*.125;
+}
+
+vec3 kawaseUp(vec2 uv, vec2 d) {
+    vec2 x = vec2(2.0*d.x,0), y = vec2(0,2.0*d.y);
+    vec3 sum = readColor(uv+x)+readColor(uv-x)+readColor(uv+y)+readColor(uv-y);
+    sum += 2.0*(readColor(uv+d)+readColor(uv-d));
+    d.x = -d.x;
+    return (sum+2.0*(readColor(uv+d)+readColor(uv-d)))/12.0;
 }
 
 // Store gain in two bytes so slow changes survive the RGBA8 round trip.
@@ -100,14 +124,9 @@ void main() {
     vec3 c;
     if (mode == 7) c = vec3(lighting(uv,texel),0.0);
     else if (mode == 8) c = vec3(bilateral(uv,texel),0.0);
-    else if (mode == 0 || mode == 2) {
-        vec2 d = texel * (mode == 0 ? .5 : .75);
-        vec3 a = readColor(uv+d), b = readColor(uv-d);
-        d.x = -d.x;
-        vec3 e = readColor(uv+d), f = readColor(uv-d);
-        if (mode == 0) c = .25*(bright(a)+bright(b)+bright(e)+bright(f));
-        else c = mix(texture(extra,uv).rgb, .25*(a+b+e+f), .68);
-    } else if (mode == 1) {
+    else if (mode == 0 || mode == 9) c = kawaseDown(uv,texel);
+    else if (mode == 2) c = mix(texture(extra,uv).rgb,kawaseUp(uv,.5*texel),.68);
+    else if (mode == 1) {
         // Linear filtering averages the four source texels at half resolution.
         c = readColor(uv);
     } else if (mode == 3) {
@@ -115,16 +134,15 @@ void main() {
         c = vec3((logY+8.0)/14.0);
     } else if (mode == 4) {
         float mean = exp2(readColor(uv).r*14.0-8.0);
-        float target = clamp(.82/mean,.65,3.8);
+        float target = clamp(.24/mean,.35,3.8);
         float previous = gain(texture(extra,uv).rg);
         float scaled = mix(previous,target,weight)*255.0/4.0;
         c = vec3(floor(scaled)/255.0,fract(scaled),0.0);
     } else if (mode == 5) {
         vec2 light = texture(effects,uv).rg;
-        c = readColor(uv)*(1.0-light.x)+vec3(.28,.145,.06)*light.y+.105*texture(extra,uv).rgb;
-        c = film(c*gain(texture(exposure,uv).rg))/film(vec3(11.2));
-        c = pow(clamp(c,0.0,1.0),vec3(.49));
+        c = readColor(uv)*(1.0-light.x)+vec3(.28,.145,.06)*light.y+.045*texture(extra,uv).rgb;
         c *= 1.0-.055*dot(ndc,ndc);
+        c = srgb(aces(c*gain(texture(exposure,uv).rg)));
     } else {
         c = fxaa(uv,texel);
     }

@@ -15,16 +15,29 @@ float valueNoise(vec2 p) {
                mix(hash(i+vec2(0,1)), hash(i+1.0), f.x), f.y);
 }
 
+// Integrate a homogeneous column with a finite grazing path.
+vec3 atmosphere(vec3 d) {
+    float mu = clamp(dot(d,sun),-1.0,1.0);
+    float path = inversesqrt(.006+max(d.y,0.0)*max(d.y,0.0));
+    vec3 rayleigh = vec3(.045,.109,.255);
+    float mie = .035;
+    vec3 extinction = rayleigh+mie;
+    float phaseR = .05968*(1.0+mu*mu);
+    float phaseM = .07958*(1.0-.64)/pow(1.64-1.6*mu,1.5);
+    vec3 scatter = (phaseR*rayleigh+phaseM*mie)/extinction;
+    vec3 light = exp(-extinction*(.85+.31*path));
+    return 34.0*light*scatter*(1.0-exp(-extinction*path));
+}
+
 vec3 sky(vec3 d) {
     float h = max(d.y, 0.0);
-    vec3 base = mix(vec3(1.55,.65,.32), vec3(.22,.45,.88), smoothstep(0.0,.42,h));
-    base = mix(base, vec3(.025,.09,.34), smoothstep(.25,1.0,h));
+    vec3 base = atmosphere(d);
     float s = clamp(dot(d,sun),0.0,1.0);
     vec2 uv = d.xz * vec2(1.4,5.0) / (h + .12);
     float clouds = valueNoise(uv) + .33 * valueNoise(uv*3.7);
     float mask = smoothstep(.75,1.09,clouds) * smoothstep(.02,.18,h) * (1.0-smoothstep(.4,.8,h));
     base = mix(base, vec3(1.6,.93,.65), mask*.55);
-    return base + vec3(1.0,.52,.21) * (.65*pow(s,12.0) + 2.2*pow(s,200.0)
+    return base + vec3(1.0,.52,.21) * (1.2*pow(s,200.0)
         + 32.0*smoothstep(.99978,.99988,s));
 }
 
