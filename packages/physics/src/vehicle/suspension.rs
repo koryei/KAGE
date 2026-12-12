@@ -13,7 +13,9 @@ impl Vehicle {
             w.compression = 0.;
             w.load = 0.;
             w.centre = rest + up * (R - DROOP);
-            if up.y < 0.25 { continue; }
+            if up.y < 0.25 {
+                continue;
+            }
             // Intersect the local tangent plane, then refine on the height field.
             let mut point = rest;
             for _ in 0..3 {
@@ -22,15 +24,22 @@ impl Vehicle {
                 point += up * ((c.height - point.y) * c.normal.y / slope);
             }
             let travel = (point - rest).dot(up);
-            if !travel.is_finite() || travel < -DROOP { continue; }
+            if !travel.is_finite() || travel < -DROOP {
+                continue;
+            }
             let c = ground.contact(point.x, point.z);
-            if !c.normal.is_finite() { continue; }
-            road[i] = (c.normal, match c.surface {
-                Surface::Grass => 0.58,
-                Surface::Sand => 0.42,
-                Surface::Water => 0.25,
-                _ => 1.,
-            });
+            if !c.normal.is_finite() {
+                continue;
+            }
+            road[i] = (
+                c.normal,
+                match c.surface {
+                    Surface::Grass => 0.58,
+                    Surface::Sand => 0.42,
+                    Surface::Water => 0.25,
+                    _ => 1.,
+                },
+            );
             w.contact = Some(point);
             w.compression = DROOP + travel.min(0.14);
             w.centre = rest + up * (R + travel.min(0.14));
@@ -49,7 +58,11 @@ impl Vehicle {
             self.wheels[i + 1].load -= transfer;
         }
         for w in &mut self.wheels {
-            w.load = if w.contact.is_some() { w.load.clamp(0., 60000.) } else { 0. };
+            w.load = if w.contact.is_some() {
+                w.load.clamp(0., 60000.)
+            } else {
+                0.
+            };
         }
         road
     }

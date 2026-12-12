@@ -1,5 +1,5 @@
-use kage_core::sim::{Breakable, Dent, Event, FlatGround, PropKind, Scenery};
 use super::{Vec3, Vehicle, MASS, YAW_INERTIA};
+use kage_core::sim::{Breakable, Dent, Event, FlatGround, PropKind, Scenery};
 
 // Half-edge vectors of a rectangle in the road plane.
 type Edges = [Vec3; 2];
@@ -27,12 +27,21 @@ impl Vehicle {
     /// Resolve current x-z overlaps with static (min, max) world boxes.
     /// For frame-sized steps use `step_with_colliders` to avoid tunnelling.
     pub fn collide(&mut self, boxes: &[(Vec3, Vec3)]) {
-        self.resolve(&mut Scenery { ground: &FlatGround, solids: boxes, breakables: &mut [] }, &mut Vec::new());
+        self.resolve(
+            &mut Scenery {
+                ground: &FlatGround,
+                solids: boxes,
+                breakables: &mut [],
+            },
+            &mut Vec::new(),
+        );
         self.suspension(&FlatGround);
     }
 
     pub(super) fn resolve(&mut self, scene: &mut Scenery<'_>, events: &mut Vec<Event>) {
-        if scene.solids.is_empty() && scene.breakables.is_empty() { return; }
+        if scene.solids.is_empty() && scene.breakables.is_empty() {
+            return;
+        }
         let right = self.forward().cross(Vec3::Y).normalize_or_zero();
         let front = Vec3::Y.cross(right);
         let car = [right * 0.95, front * 2.2];
@@ -40,14 +49,24 @@ impl Vehicle {
         // for impossible fits such as a gap narrower than the car.
         for _ in 0..8 {
             let mut moved = false;
-            let solids = scene.solids.iter().map(|&(a,b)| (a,b,None));
-            let props = scene.breakables.iter_mut().enumerate().filter(|(_,p)| !p.broken)
-                .map(|(index,p)| {
+            let solids = scene.solids.iter().map(|&(a, b)| (a, b, None));
+            let props = scene
+                .breakables
+                .iter_mut()
+                .enumerate()
+                .filter(|(_, p)| !p.broken)
+                .map(|(index, p)| {
                     let centre = p.position + Vec3::Y * p.half_extents.y;
-                    (centre - p.half_extents, centre + p.half_extents, Some((index,p)))
+                    (
+                        centre - p.half_extents,
+                        centre + p.half_extents,
+                        Some((index, p)),
+                    )
                 });
             for (min, max, prop) in solids.chain(props) {
-                if self.pos.y - 0.35 >= max.y || self.pos.y + 0.75 <= min.y { continue; }
+                if self.pos.y - 0.35 >= max.y || self.pos.y + 0.75 <= min.y {
+                    continue;
+                }
                 let half = (max - min) * 0.5;
                 let wall = [Vec3::X * half.x, Vec3::Z * half.z];
                 let delta = self.pos - (min + half);
@@ -64,7 +83,6 @@ impl Vehicle {
                 if depth <= 0.0 {
                     continue;
                 }
-
 
                 // Midpoint of the touching faces keeps square hits symmetric.
                 let t = Vec3::Y.cross(n);
@@ -85,12 +103,16 @@ impl Vehicle {
                 let friction = 0.25 * normal;
                 self.impulse(arm, t, 0.0, -friction, friction);
             }
-            if !moved { break; }
+            if !moved {
+                break;
+            }
         }
     }
 
     fn damage(&mut self, position: Vec3, n: Vec3, speed: f32, events: &mut Vec<Event>) {
-        if speed > 3. { events.push(Event::Crash { position, speed }); }
+        if speed > 3. {
+            events.push(Event::Crash { position, speed });
+        }
         if speed > 6. {
             let depth = (speed * 0.009).min(0.35);
             self.health = (self.health - depth).max(0.);
@@ -98,17 +120,35 @@ impl Vehicle {
                 self.dents.push(Dent {
                     point: self.rot.conjugate() * (position - self.position()),
                     direction: self.rot.conjugate() * n,
-                    depth, radius: 0.45 + depth,
+                    depth,
+                    radius: 0.45 + depth,
                 });
             }
         }
     }
 
-    fn break_prop(&mut self, index: usize, p: &mut Breakable, speed: f32, events: &mut Vec<Event>) -> bool {
-        let threshold = if p.kind == PropKind::GlassPane { 2. } else { 4. };
-        if speed <= threshold { return false; }
+    fn break_prop(
+        &mut self,
+        index: usize,
+        p: &mut Breakable,
+        speed: f32,
+        events: &mut Vec<Event>,
+    ) -> bool {
+        let threshold = if p.kind == PropKind::GlassPane {
+            2.
+        } else {
+            4.
+        };
+        if speed <= threshold {
+            return false;
+        }
         p.broken = true;
-        events.push(Event::Broke { index, kind: p.kind, position: p.position, velocity: self.vel });
+        events.push(Event::Broke {
+            index,
+            kind: p.kind,
+            position: p.position,
+            velocity: self.vel,
+        });
         self.vel *= match p.kind {
             PropKind::StreetLamp | PropKind::TrafficLight => 0.90,
             PropKind::GlassPane | PropKind::Cone => 0.99,

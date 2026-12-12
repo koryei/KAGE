@@ -6,9 +6,17 @@ use kage_core::sim::{Breakable, Contact, Event, FlatGround, Ground, PropKind, Sc
 struct Ramp;
 impl Ground for Ramp {
     fn contact(&self, _: f32, z: f32) -> Contact {
-        let slope = if (-80.0..-60.0).contains(&z) { 0.14 } else { 0.0 };
+        let slope = if (-80.0..-60.0).contains(&z) {
+            0.14
+        } else {
+            0.0
+        };
         Contact {
-            height: if z < -80.0 { 0.0 } else { (-60.0 - z).max(0.0) * slope },
+            height: if z < -80.0 {
+                0.0
+            } else {
+                (-60.0 - z).max(0.0) * slope
+            },
             normal: Vec3::new(0., 1., slope).normalize(),
             surface: Surface::Asphalt,
         }
@@ -18,11 +26,17 @@ impl Ground for Ramp {
 #[test]
 fn launches_and_settles() {
     let mut car = Vehicle::new(Vec3::ZERO, 0.);
-    let mut scene = Scenery { ground: &Ramp, solids: &[], breakables: &mut [] };
+    let mut scene = Scenery {
+        ground: &Ramp,
+        solids: &[],
+        breakables: &mut [],
+    };
     let mut flight = 0;
     for _ in 0..600 {
         car.drive(&GAS, DT, &mut scene);
-        if car.airborne() { flight += 1; }
+        if car.airborne() {
+            flight += 1;
+        }
     }
     assert!(flight > 10 && flight < 150);
     assert!(!car.airborne() && car.velocity().y.abs() < 0.2);
@@ -32,11 +46,18 @@ fn launches_and_settles() {
 fn lamp_then_wall() {
     let mut car = Vehicle::new(Vec3::ZERO, 0.);
     let mut props = [Breakable {
-        position: Vec3::NEG_Z * 20., kind: PropKind::StreetLamp,
-        half_extents: Vec3::new(0.1, 2., 0.1), yaw: 0., broken: false,
+        position: Vec3::NEG_Z * 20.,
+        kind: PropKind::StreetLamp,
+        half_extents: Vec3::new(0.1, 2., 0.1),
+        yaw: 0.,
+        broken: false,
     }];
     let wall = [(Vec3::new(-10., 0., -41.), Vec3::new(10., 4., -40.))];
-    let mut scene = Scenery { ground: &FlatGround, solids: &wall, breakables: &mut props };
+    let mut scene = Scenery {
+        ground: &FlatGround,
+        solids: &wall,
+        breakables: &mut props,
+    };
     let mut broke = false;
     let mut crashed = false;
     for _ in 0..300 {
