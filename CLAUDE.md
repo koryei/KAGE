@@ -6,6 +6,7 @@ KAGE (Koryei's Advanced Game Engine) is a Rust, WebAssembly and WebGPU open-worl
 - Cargo workspace; members live in `packages/` (core, render, physics, world, assets, web). Say "package", not "crate".
 - Keep functions short and clear. Write comments in plain language that explain why, not only what.
 - No function keys in the game (MacBook keyboards). No Cmd or Ctrl shortcuts either.
+- The code is Apache-2.0 (see `LICENSE`).
 - Assets must be CC0 or clearly licensed. Never add ripped game assets or real-world car badges and names.
 - Never commit secrets. Keys live in a git-ignored `.env`; `.env.example` holds placeholders only.
 - One module per change, about 300 lines at most per file, and every change has a command that proves it (`cargo check`, `cargo test`, a shader validation test).
