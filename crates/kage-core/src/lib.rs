@@ -1,5 +1,7 @@
 pub const NAME: &str = "kage-core";
 
+pub mod transform;
+
 #[cfg(test)]
 mod tests {
     use super::NAME;
