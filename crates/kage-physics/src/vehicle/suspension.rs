@@ -1,9 +1,8 @@
 //! Springs, dampers and anti-roll bars: how much weight each wheel carries.
 
-use super::{patch, Vehicle, HEIGHT, MASS, R};
+use super::{patch, Vehicle, GRAVITY, HEIGHT, MASS, R};
 use glam::Quat;
 
-const GRAVITY_M_S2: f32 = super::GRAVITY;
 const SPRING: f32 = 27000.0;
 
 impl Vehicle {
@@ -12,7 +11,7 @@ impl Vehicle {
         let rot = Quat::from_rotation_y(self.yaw());
         for (i, w) in self.wheels.iter_mut().enumerate() {
             let p = patch(i);
-            let static_load = MASS * GRAVITY_M_S2 * (if i < 2 { 1.22 } else { 1.38 }) / 5.2;
+            let static_load = MASS * GRAVITY * (if i < 2 { 1.22 } else { 1.38 }) / 5.2;
             let distance = self.pos.y + self.angles.z * p.x - self.angles.x * p.z;
             let travel = HEIGHT + static_load / SPRING - distance;
             w.compression = travel.clamp(0.0, 0.22);
