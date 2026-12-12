@@ -49,7 +49,13 @@ pub fn lot(m: &mut Mesh, solids: &mut Vec<Bounds>, lot: Lot) {
         Matte,
     );
     block(m, at(depth, 1.36, 0.), size(0.2, 2.72, 1.8), fabric, Metal);
-    block(m, at(depth + 0.14, 2.8, 0.), size(0.5, 0.16, 2.2), WHITE, Matte);
+    block(
+        m,
+        at(depth + 0.14, 2.8, 0.),
+        size(0.5, 0.16, 2.2),
+        WHITE,
+        Matte,
+    );
     for d in [-1., 1.] {
         block(
             m,
