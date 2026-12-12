@@ -164,8 +164,9 @@ void main() {
         float track = abs(abs(mod(lane,3.7)-1.85)-.83);
         float wear = (1.0-smoothstep(.07,.39+aa,track))*detail;
         float moisture = patches+.12*aggregate-.09*wear;
-        float damp = smoothstep(.54,.76,moisture);
-        wet = smoothstep(.755-aa*.13,.81+aa*.13,moisture);
+        // Puddles are an accent, not the whole street.
+        float damp = smoothstep(.68,.92,moisture);
+        wet = smoothstep(.88-aa*.13,.95+aa*.13,moisture);
 
         vec2 cell = uv/4.0;
         vec2 box = abs(fract(cell)-.5)-vec2(.27,.15);
@@ -178,7 +179,7 @@ void main() {
             *(1.0-.28*repair-.54*crack)*(1.0-.3*damp-.23*wet);
         vec2 slope = vec2(grit+.35*aggregate,grain(uv+13.7,32.0,aa));
         n = normalize(n+vec3(slope.x,0.0,slope.y)*mix(.32,.012,wet));
-        wet = max(wet,.43*damp);
+        wet = max(wet,.14*damp);
     } else if (id == 2 || id == 3) {
         vec2 uv = abs(n.y)>.7 ? world.xz : vec2(dot(world.xz,vec2(n.z,-n.x)),world.y);
         float scale = id == 2 ? .72 : 3.2;
@@ -238,7 +239,9 @@ void main() {
     if (n.y>.85 && id<=2) color *= groundAO();
     else if (id != 10) color *= .43+.57*smoothstep(.12,1.15,world.y);
     float dist = distance(world,eye);
-    float fog = 1.0-exp(-.00148*max(0.0,dist-9.0));
+    float fog = 1.0-exp(-.00075*max(0.0,dist-30.0));
+    // Haze keeps distant shapes readable, even looking towards the sun.
     vec3 haze = atmosphere(ray);
+    haze *= min(1.0,.9/max(.001,dot(haze,vec3(.2126,.7152,.0722))));
     pixel = vec4(max(mix(color,haze,fog),vec3(0)),1.0);
 }
