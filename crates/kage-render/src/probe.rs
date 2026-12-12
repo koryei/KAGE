@@ -17,7 +17,7 @@ impl Probe {
         // Cheap diffuse city pass; never sample the cube while writing it.
         let city = super::build_program(
             gl,
-            include_str!("box.vert"),
+            include_str!("../shaders/scene.vert"),
             r#"#version 300 es
 precision highp float;
 in vec3 albedo, faceNormal, world;
