@@ -1,6 +1,6 @@
 # KAGE: project rules for AI assistants and contributors
 
-KAGE (Koryei's Advanced Game Engine) is a Rust, WebAssembly and WebGPU open-world engine. The goal of the first phase is a driving, flying and walking proof, tested in Chrome, with GTA 5-style lighting and GTA 4-style vehicle weight. The plan is in [`PLAN.md`](PLAN.md).
+KAGE (Koryei's Advanced Game Engine) is a Rust, WebAssembly and WebGL 2 open-world engine. The goal of the first phase is a driving, flying and walking proof, tested in Chrome, with GTA 5-style lighting and GTA 4-style vehicle weight. The plan is in [`PLAN.md`](PLAN.md).
 
 ## Rules
 - Cargo workspace; members live in `packages/` (core, render, physics, world, assets, web). Say "package", not "crate".
