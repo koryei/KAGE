@@ -246,13 +246,14 @@ impl Renderer {
             let mut centers = [0.0; 24];
             let mut axes = [0.0; 16];
             let mut count = 0;
-            for (i, (_, m)) in items.iter()
+            for (i, (_, m)) in items
+                .iter()
                 .filter(|(id, _)| self.meshes[id.0].painted)
                 .take(8)
                 .enumerate()
             {
-                centers[i*3..i*3+3].copy_from_slice(&m.w_axis.truncate().to_array());
-                axes[i*2..i*2+2].copy_from_slice(&[m.x_axis.x, m.x_axis.z]);
+                centers[i * 3..i * 3 + 3].copy_from_slice(&m.w_axis.truncate().to_array());
+                axes[i * 2..i * 2 + 2].copy_from_slice(&[m.x_axis.x, m.x_axis.z]);
                 count += 1;
             }
             gl.uniform_1_i32(u("carCount").as_ref(), count);

@@ -21,7 +21,9 @@ fn pack<'a>(mesh: &kage_core::mesh::Mesh, data: &'a mut Vec<f32>) -> &'a [u8] {
 
 // Keep the same buffer and VAO as trails grow and reset.
 fn stream(gl: &Context, buffer: Buffer, capacity: &mut usize, data: &[u8]) {
-    if data.is_empty() { return; }
+    if data.is_empty() {
+        return;
+    }
     unsafe {
         gl.bind_buffer(ARRAY_BUFFER, Some(buffer));
         if data.len() > *capacity {
@@ -92,9 +94,15 @@ pub(super) struct Puffs {
 
 impl Puffs {
     pub fn new(gl: &Context) -> Result<Self, String> {
-        let program = build_program(gl, include_str!("../shaders/puff.vert"), include_str!("../shaders/puff.frag"))?;
+        let program = build_program(
+            gl,
+            include_str!("../shaders/puff.vert"),
+            include_str!("../shaders/puff.frag"),
+        )?;
         unsafe {
-            let array = gl.create_vertex_array().inspect_err(|_| gl.delete_program(program))?;
+            let array = gl
+                .create_vertex_array()
+                .inspect_err(|_| gl.delete_program(program))?;
             let buffer = gl.create_buffer().inspect_err(|_| {
                 gl.delete_vertex_array(array);
                 gl.delete_program(program);
@@ -107,16 +115,26 @@ impl Puffs {
             }
             gl.bind_vertex_array(None);
             gl.bind_buffer(ARRAY_BUFFER, None);
-            Ok(Self { program, array, buffer, capacity: 0, data: Vec::new(), sorted: Vec::new() })
+            Ok(Self {
+                program,
+                array,
+                buffer,
+                capacity: 0,
+                data: Vec::new(),
+                sorted: Vec::new(),
+            })
         }
     }
 
     pub fn draw(&mut self, gl: &Context, particles: &[Particle], vp: Mat4) {
-        if particles.is_empty() { return; }
+        if particles.is_empty() {
+            return;
+        }
         self.sorted.clear();
         self.sorted.extend_from_slice(particles);
         let depth = |p: &Particle| vp.row(2).dot(p.position.extend(1.0));
-        self.sorted.sort_unstable_by(|a, b| depth(b).total_cmp(&depth(a)));
+        self.sorted
+            .sort_unstable_by(|a, b| depth(b).total_cmp(&depth(a)));
         self.data.clear();
         for p in &self.sorted {
             for _ in 0..6 {
