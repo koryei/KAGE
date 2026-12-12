@@ -10,11 +10,15 @@ const SIZE: i32 = 2048;
 const SUN: Vec3 = Vec3::new(-0.55, 0.38, -0.45);
 
 fn light_matrix(focus: Vec3) -> Mat4 {
+    cascade(focus, 40.)
+}
+
+fn cascade(focus: Vec3, radius: f32) -> Mat4 {
     let rotation = Mat4::look_at_rh(Vec3::ZERO, -SUN, Vec3::Y);
     let center = rotation.transform_point3(focus);
-    let step = 80.0 / SIZE as f32;
+    let step = 2.0 * radius / SIZE as f32;
     let snapped = (center / step).round() * step;
-    Mat4::orthographic_rh_gl(-40., 40., -40., 40., -180., 180.)
+    Mat4::orthographic_rh_gl(-radius, radius, -radius, radius, -480., 480.)
         * Mat4::from_translation(-snapped)
         * rotation
 }
@@ -37,6 +41,16 @@ mod tests {
         assert_eq!(eye, Vec3::new(0., 2.1, 6.2));
         assert!(vp.project_point3(Vec3::Y * 0.8).truncate().length() < 1e-5);
         assert!(follow_camera(Vec3::ZERO, 1.57, 1.).1.x > 6.19);
+    }
+
+    #[test]
+    fn far_grid_covers_the_city() {
+        let focus = Vec3::new(130., 2., -510.);
+        let vp = cascade(focus, 320.);
+        for axis in [Vec3::X, -Vec3::X, Vec3::Z, -Vec3::Z] {
+            assert!(vp.project_point3(focus + axis * 250.).abs().max_element() < 1.);
+        }
+        assert_eq!(cascade(Vec3::ZERO, 320.), cascade(Vec3::Z * 0.01, 320.));
     }
 
     #[test]
