@@ -11,6 +11,8 @@ mod city;
 mod land;
 mod landmarks;
 mod routes;
+mod scenery;
+mod victorians;
 
 /// The shape of the land.
 pub struct Terrain;

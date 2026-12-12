@@ -8,7 +8,8 @@ const RED: [f32; 3] = [0.78, 0.085, 0.028];
 pub(super) fn build(m: &mut Mesh, solids: &mut Vec<Bounds>) {
     bridge(m, solids);
     airfield(m, solids);
-    houses(m, solids);
+    super::victorians::build(m, solids);
+    super::scenery::build(m);
     for side in [-1., 1.] {
         let start = m.len();
         m.add_box(v(205., 0.3, 405. * side), v(0.6, 0.6, 790.), STONE, Paving);
@@ -116,41 +117,6 @@ fn bridge(m: &mut Mesh, solids: &mut Vec<Bounds>) {
                     [1., 0.65, 0.1],
                     Matte,
                 );
-            }
-        }
-    }
-}
-
-fn houses(m: &mut Mesh, solids: &mut Vec<Bounds>) {
-    let colors = [
-        [0.93, 0.54, 0.49],
-        [0.54, 0.81, 0.74],
-        [0.94, 0.79, 0.44],
-        [0.55, 0.72, 0.91],
-        [0.8, 0.61, 0.84],
-    ];
-    for axis in [-90., 0., 90.] {
-        for side in [-1., 1.] {
-            for block in 0..3 {
-                for i in 0..5 {
-                    let z = -128. - 84. * block as f32 - 12. * i as f32;
-                    let x = axis + side * 22.;
-                    let y = contact(x, z).height;
-                    let at = |d, h, t| v(x + side * d, y + h, z + t);
-                    let color = colors[(i + block * 2) % 5];
-                    let start = m.len();
-                    m.add_box(at(0., 0., 0.), v(15., 2., 11.), STONE, Matte);
-                    m.add_box(at(0., 4.5, 0.), v(15., 7., 11.), color, Facade);
-                    m.add_box(at(0., 8., 0.), v(16., 0.45, 11.6), WHITE, Matte);
-                    for h in [2.7, 5.9] {
-                        for t in [-3., 3.] {
-                            m.add_box(at(-7.55, h, t), v(0.3, 2.3, 3.), WHITE, Matte);
-                            m.add_box(at(-7.7, h, t), v(0.1, 2., 2.7), [0.08, 0.18, 0.26], Glass);
-                        }
-                    }
-                    m.add_box(at(-7.55, 2., 0.), v(0.2, 3., 1.6), DARK, Matte);
-                    solids.push(bounds(m, start));
-                }
             }
         }
     }
