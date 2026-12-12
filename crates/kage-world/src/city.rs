@@ -8,7 +8,9 @@ fn random(seed: &mut u32) -> f32 {
     (*seed >> 8) as f32 / 16777216.
 }
 
+mod building;
 mod palm;
+mod street;
 use palm::palm;
 
 pub fn city_mesh() -> Mesh {
@@ -98,9 +100,10 @@ fn build() -> (Mesh, Vec<Bounds>) {
                     WHITE,
                     Paving,
                 );
+                street::dress(&mut m, &mut solids, at, axis, swap);
                 for i in 0..19 {
                     let z = 17. + 18. * i as f32;
-                    solids.push(palm(&mut m, at(10., 0.16, z), &mut seed));
+                    solids.push(palm(&mut m, at(10., 0.16, z), &mut seed, i));
                     if i % 2 == 0 {
                         let start = m.vertices.len();
                         m.add_box(at(9., 2.96, z + 6.), axis(0.14, 5.6, 0.14), DARK, Metal);
@@ -143,7 +146,7 @@ fn build() -> (Mesh, Vec<Bounds>) {
                     let z = 26. + 24. * i as f32 + if swap { 24. } else { 0. };
                     let w = 15. + 8. * random(&mut seed);
                     let depth = 12. + 10. * random(&mut seed);
-                    let h = 8. + 58. * random(&mut seed).powi(2);
+                    let h = 14. + 58. * random(&mut seed).powi(2);
                     let x = 14. + 3. * random(&mut seed);
                     let wall = [
                         [0.84, 0.57, 0.43],
@@ -152,102 +155,21 @@ fn build() -> (Mesh, Vec<Bounds>) {
                         [0.5, 0.62, 0.61],
                         [0.68, 0.45, 0.39],
                     ][(random(&mut seed) * 5.) as usize];
-                    let mid = x + depth * 0.5;
-                    let start = m.vertices.len();
-                    m.add_box(
-                        at(mid + 0.35, 1.9, z),
-                        axis(depth - 0.7, 3.8, w),
-                        DARK,
-                        Matte,
+                    building::lot(
+                        &mut m,
+                        &mut solids,
+                        Lot {
+                            origin: at(x, 0., z),
+                            inward: axis(side, 0., 0.),
+                            tangent: axis(0., 0., along),
+                            w,
+                            depth,
+                            h,
+                            wall,
+                            style: (i + usize::from(side > 0.) + usize::from(swap)) % 3,
+                            close: i < 4,
+                        },
                     );
-                    let upper = h * 0.7 - 3.8;
-                    m.add_box(
-                        at(mid, 3.8 + upper * 0.5, z),
-                        axis(depth, upper, w),
-                        wall,
-                        Facade,
-                    );
-                    m.add_box(
-                        at(mid, h * 0.7, z),
-                        axis(depth + 0.5, 0.33, w + 0.5),
-                        WHITE,
-                        Matte,
-                    );
-                    m.add_box(
-                        at(mid, h * 0.85, z),
-                        axis(depth - 3., h * 0.3, w - 3.),
-                        wall,
-                        Facade,
-                    );
-                    m.add_box(at(mid, h, z), axis(depth - 2., 0.34, w - 2.), STONE, Matte);
-                    m.add_box(at(mid, h + 0.93, z), axis(5., 1.8, 4.), STONE, Metal);
-                    solids.push(bounds(&m, start));
-                    for d in [-3., 3.] {
-                        m.add_box(
-                            at(mid + d, h + 0.8, z + d),
-                            axis(1.1, 1.4, 1.6),
-                            DARK,
-                            Metal,
-                        );
-                        m.add_box(
-                            at(mid + d, h + 1.6, z + d),
-                            axis(1.4, 0.2, 1.9),
-                            SILVER,
-                            Metal,
-                        );
-                    }
-                    m.add_box(
-                        at(mid, 3.85, z),
-                        axis(depth + 0.6, 0.24, w + 0.3),
-                        WHITE,
-                        Matte,
-                    );
-                    for y in (9..(h * 0.7) as usize).step_by(7) {
-                        m.add_box(at(x, y as f32, z), axis(0.6, 0.18, w), STONE, Matte);
-                    }
-                    let fabric = [
-                        [0.68, 0.12, 0.08],
-                        [0.04, 0.38, 0.36],
-                        [0.92, 0.52, 0.12],
-                        [0.15, 0.23, 0.48],
-                    ][i % 4];
-                    m.add_box(
-                        at(x + 0.62, 1.5, z),
-                        axis(0.18, 2.6, w - 0.6),
-                        [0.06, 0.16, 0.2],
-                        Glass,
-                    );
-                    for j in -3..=3 {
-                        let offset = j as f32 * (w - 0.6) / 6.;
-                        if j != 0 {
-                            m.add_box(
-                                at(x + 0.5, 1.5, z + offset),
-                                axis(0.2, 2.7, 0.14),
-                                SILVER,
-                                Metal,
-                            );
-                        }
-                    }
-                    for y in [0.24, 2.8] {
-                        m.add_box(at(x + 0.5, y, z), axis(0.2, 0.14, w), SILVER, Metal);
-                    }
-                    m.add_box(at(x + 0.38, 1.36, z), axis(0.2, 2.4, 1.6), SILVER, Metal);
-                    m.add_box(
-                        at(x + 0.26, 1.4, z),
-                        axis(0.08, 2.1, 1.38),
-                        [0.1, 0.24, 0.29],
-                        Glass,
-                    );
-                    m.add_box(
-                        at(x + 0.17, 1.2, z + 0.53),
-                        axis(0.12, 0.55, 0.06),
-                        DARK,
-                        Metal,
-                    );
-                    m.add_box(at(x - 0.25, 2.94, z), axis(1.9, 0.16, w), fabric, Matte);
-                    m.add_box(at(x - 1.15, 2.8, z), axis(0.12, 0.28, w), fabric, Matte);
-                    m.add_box(at(x, 3.38, z), axis(1.5, 0.62, 5.), DARK, Metal);
-                    m.add_box(at(x - 0.76, 3.38, z), axis(0.06, 0.48, 4.8), WHITE, Matte);
                 }
             }
         }
@@ -265,4 +187,16 @@ fn city_limits() {
         assert!(hi.z <= -7. || lo.z >= 7.);
     }
     assert!(city_mesh().vertices.len() < 350_000);
+}
+
+struct Lot {
+    origin: Vec3,
+    inward: Vec3,
+    tangent: Vec3,
+    w: f32,
+    depth: f32,
+    h: f32,
+    wall: [f32; 3],
+    style: usize,
+    close: bool,
 }
