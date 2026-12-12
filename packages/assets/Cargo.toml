@@ -1,10 +1,9 @@
 [package]
-name = "kage-world"
+name = "kage-assets"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
 glam = "0.29"
-kage-assets = { path = "../kage-assets" }
-kage-core = { path = "../kage-core" }
+kage-core = { path = "../core" }

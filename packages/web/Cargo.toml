@@ -5,11 +5,11 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-kage-core = { path = "../kage-core" }
-kage-physics = { path = "../kage-physics" }
-kage-assets = { path = "../kage-assets" }
-kage-world = { path = "../kage-world" }
-kage-render = { path = "../kage-render" }
+kage-core = { path = "../core" }
+kage-physics = { path = "../physics" }
+kage-assets = { path = "../assets" }
+kage-world = { path = "../world" }
+kage-render = { path = "../render" }
 glam = "0.29"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
