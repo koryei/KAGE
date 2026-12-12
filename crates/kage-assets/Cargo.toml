@@ -3,3 +3,7 @@ name = "kage-assets"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+
+[dependencies]
+glam = "0.29"
+kage-core = { path = "../kage-core" }

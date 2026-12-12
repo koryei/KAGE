@@ -1,6 +1,6 @@
-use super::*;
+use crate::prelude::*;
 
-pub(super) fn palm(m: &mut Mesh, base: Vec3, seed: &mut u32, index: usize) -> Bounds {
+pub fn palm(m: &mut Mesh, base: Vec3, seed: &mut u32, index: usize) -> Bounds {
     let start = m.vertices.len();
     let height = 5.4 + 3.2 * random(seed);
     let phase = TAU * random(seed);

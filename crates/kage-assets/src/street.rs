@@ -1,6 +1,6 @@
-use super::*;
+use crate::prelude::*;
 
-pub(super) fn dress(
+pub fn dress(
     m: &mut Mesh,
     solids: &mut Vec<Bounds>,
     at: impl Fn(f32, f32, f32) -> Vec3,

@@ -80,6 +80,10 @@ dependencies = [
 [[package]]
 name = "kage-assets"
 version = "0.0.1"
+dependencies = [
+ "glam",
+ "kage-core",
+]
 
 [[package]]
 name = "kage-core"
@@ -114,6 +118,7 @@ dependencies = [
  "glam",
  "glow",
  "js-sys",
+ "kage-assets",
  "kage-core",
  "kage-physics",
  "kage-render",
@@ -127,6 +132,7 @@ name = "kage-world"
 version = "0.0.1"
 dependencies = [
  "glam",
+ "kage-assets",
  "kage-core",
 ]
 

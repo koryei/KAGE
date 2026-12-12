@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 kage-core = { path = "../kage-core" }
 kage-physics = { path = "../kage-physics" }
+kage-assets = { path = "../kage-assets" }
 kage-world = { path = "../kage-world" }
 kage-render = { path = "../kage-render" }
 glam = "0.29"

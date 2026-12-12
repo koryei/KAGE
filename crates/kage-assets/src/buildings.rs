@@ -1,6 +1,18 @@
-use super::*;
+use crate::prelude::*;
 
-pub(super) fn lot(m: &mut Mesh, solids: &mut Vec<Bounds>, lot: Lot) {
+pub struct Lot {
+    pub origin: Vec3,
+    pub inward: Vec3,
+    pub tangent: Vec3,
+    pub w: f32,
+    pub depth: f32,
+    pub h: f32,
+    pub wall: [f32; 3],
+    pub style: usize,
+    pub close: bool,
+}
+
+pub fn lot(m: &mut Mesh, solids: &mut Vec<Bounds>, lot: Lot) {
     let Lot {
         origin,
         inward,
