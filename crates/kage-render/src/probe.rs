@@ -20,14 +20,22 @@ impl Probe {
             include_str!("box.vert"),
             r#"#version 300 es
 precision highp float;
-in vec3 albedo, faceNormal;
+in vec3 albedo, faceNormal, world;
 flat in float kind;
 uniform vec3 sun;
 out vec4 pixel;
 void main() {
     float light = max(dot(normalize(faceNormal),sun),0.0);
     vec3 tint = vec3(.28,.35,.49)+light*vec3(2.4,1.4,.72);
-    pixel = vec4(albedo*(kind == 8.0 ? vec3(5.0) : tint),1.0);
+    vec3 c = albedo*(kind == 8.0 ? vec3(5.0) : tint);
+    if (kind == 3.0 && abs(faceNormal.y)<.15) {
+        vec2 uv = vec2(dot(world.xz,vec2(faceNormal.z,-faceNormal.x)),world.y)/vec2(2.2,3.2);
+        vec2 d = abs(fract(uv)-.5);
+        float pane = 1.0-smoothstep(.24,.38,max(d.x,d.y));
+        c = mix(c,vec3(.046,.073,.118),pane);
+    }
+    if (kind == 1.0) c *= .55;
+    pixel = vec4(c,1.0);
 }"#,
         )?;
         unsafe {

@@ -13,6 +13,7 @@ struct Mesh {
     array: glow::VertexArray,
     buffer: glow::Buffer,
     count: i32,
+    painted: bool,
 }
 
 pub struct Renderer {
@@ -163,6 +164,7 @@ impl Renderer {
                 array,
                 buffer,
                 count,
+                painted: mesh.vertices.iter().any(|v| v.material == 5.0),
             });
         }
         Ok(id)
@@ -249,6 +251,12 @@ impl Renderer {
             matrix(self.program, "farVP", far);
             let u = |name| gl.get_uniform_location(self.program, name);
             gl.uniform_3_f32(u("focus").as_ref(), focus.x, focus.y, focus.z);
+            // Project the chassis footprint onto horizontal receivers, independent of camera yaw.
+            let axis = items
+                .iter()
+                .find(|(id, _)| self.meshes[id.0].painted)
+                .map_or(Vec3::ZERO, |(_, m)| m.x_axis.truncate());
+            gl.uniform_2_f32(u("carRight").as_ref(), axis.x, axis.z);
             gl.active_texture(glow::TEXTURE2);
             gl.bind_texture(glow::TEXTURE_CUBE_MAP, Some(self.probe.texture));
             gl.uniform_1_i32(u("environment").as_ref(), 2);

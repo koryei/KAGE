@@ -7,12 +7,14 @@ layout(location = 3) in float material;
 flat out float kind;
 uniform mat4 model;
 uniform mat4 viewProj;
+out vec3 localPos;
 out vec3 world;
 out vec3 faceNormal;
 out vec3 albedo;
 
 void main() {
     vec4 p = model * vec4(position, 1.0);
+    localPos = position;
     world = p.xyz;
     faceNormal = transpose(inverse(mat3(model))) * normal;
     albedo = color;
