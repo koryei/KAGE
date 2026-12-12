@@ -78,7 +78,7 @@ vec2 lighting(vec2 uv, vec2 texel) {
             }
         }
     }
-    return vec2(min(.38,ao*.115),rays);
+    return vec2(min(.62,ao*.19),rays);
 }
 
 vec2 bilateral(vec2 uv, vec2 texel) {
@@ -123,7 +123,7 @@ void main() {
         vec2 light = texture(effects,uv).rg;
         c = readColor(uv)*(1.0-light.x)+vec3(.28,.145,.06)*light.y+.105*texture(extra,uv).rgb;
         c = film(c*gain(texture(exposure,uv).rg))/film(vec3(11.2));
-        c = pow(clamp(c,0.0,1.0),vec3(1.0/2.2));
+        c = pow(clamp(c,0.0,1.0),vec3(.49));
         c *= 1.0-.055*dot(ndc,ndc);
     } else {
         c = fxaa(uv,texel);
