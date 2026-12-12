@@ -1,4 +1,4 @@
-pub const CAR_MASS_KG: f32 = 1230.0;
+//! What the driver is asking the car to do on this frame.
 
 #[derive(Default, Clone, Copy)]
 pub struct CarInput {

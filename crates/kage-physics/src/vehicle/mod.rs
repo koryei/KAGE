@@ -3,13 +3,14 @@
 mod crash;
 #[cfg(test)]
 mod crash_tests;
+mod input;
 mod power;
 mod tyre;
 
-pub use crate::drive::CarInput;
-use crate::drive::CAR_MASS_KG as MASS;
 use glam::{Quat, Vec3};
+pub use input::CarInput;
 
+const MASS: f32 = 1230.0;
 const R: f32 = 0.34;
 const HEIGHT: f32 = 0.45;
 const GRAVITY: f32 = 9.81;
