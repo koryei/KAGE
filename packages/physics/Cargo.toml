@@ -5,5 +5,5 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-kage-core = { path = "../kage-core" }
+kage-core = { path = "../core" }
 glam = "0.29"
