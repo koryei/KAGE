@@ -3,3 +3,7 @@ name = "kage-render"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+
+[dependencies]
+glow = "0.16"
+glam = "0.29"
