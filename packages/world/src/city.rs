@@ -1,161 +1,82 @@
-//! Where everything in the street goes, and which parts are solid.
-
+//! Downtown blocks and sidewalk furniture.
 use glam::{vec3 as v, Vec3};
-use kage_assets::{
-    bounds, buildings, random, street, vegetation::palm::palm, Bounds, DARK, STONE, WHITE,
-};
-use kage_core::mesh::{Material::*, Mesh};
+use kage_assets::{buildings, random, Bounds, WHITE};
+use kage_core::{mesh::{Material, Mesh}, sim::{Breakable, PropKind}};
 
-pub(crate) fn city_mesh() -> Mesh {
-    build().0
-}
+pub(crate) fn city_mesh() -> Mesh { build().0 }
+pub(crate) fn city_colliders() -> Vec<Bounds> { build().1 }
 
-pub(crate) fn city_colliders() -> Vec<(Vec3, Vec3)> {
-    build().1
-}
-
-fn build() -> (Mesh, Vec<Bounds>) {
-    let mut solids = Vec::new();
-    let mut m = Mesh::default();
-    let mut seed = 93;
-    m.add_box(
-        v(0., -0.1, 0.),
-        v(700., 0.2, 700.),
-        [0.65, 0.59, 0.37],
-        Matte,
-    );
-    m.add_box(
-        v(0., 0.01, 0.),
-        v(16., 0.02, 700.),
-        [0.084, 0.087, 0.099],
-        Asphalt,
-    );
-    for side in [-1., 1.] {
-        m.add_box(
-            v(side * 179., 0.01, 0.),
-            v(342., 0.02, 16.),
-            [0.084, 0.087, 0.099],
-            Asphalt,
-        );
-    }
-    for (x, z, w, l) in [(4., -5., 2., 3.), (-5., 2., 3., 1.2), (5., 14., 1., 4.)] {
-        m.add_box(
-            v(x, 0.021, z),
-            v(w, 0.006, l),
-            [0.033, 0.039, 0.052],
-            Asphalt,
-        );
-    }
-    for swap in [false, true] {
-        let axis = |x, y, z| if swap { v(z, y, x) } else { v(x, y, z) };
-        for along in [-1., 1.] {
-            let stripe = |m: &mut Mesh, x, z, w, l, color| {
-                m.add_box(axis(x, 0.035, along * z), axis(w, 0.01, l), color, Matte);
-            };
-            for i in 0..42 {
-                stripe(
-                    &mut m,
-                    0.,
-                    16. + 8. * i as f32,
-                    0.17,
-                    4.,
-                    [0.99, 0.68, 0.22],
-                );
-            }
-            for i in -7..=7 {
-                stripe(&mut m, i as f32, 10., 0.58, 3., WHITE);
-            }
+// Each block has two opposing shopping streets.
+fn fronts(mut visit: impl FnMut(Vec3, f32, usize)) {
+    let mut index = 0;
+    for x in [-180., -90., 0., 90.] {
+        for z in [-90., 0., 90., 180.] {
             for side in [-1., 1.] {
-                let at = |x, y, z| axis(side * x, y, along * z);
-                stripe(&mut m, side * 7.55, 181., 0.16, 338., WHITE);
-                let start = if swap { 13. } else { 8. };
-                m.add_box(
-                    at(10.5, 0.08, (350. + start) * 0.5),
-                    axis(5., 0.16, 350. - start),
-                    STONE,
-                    Paving,
-                );
-                m.add_box(
-                    at(8.12, 0.09, 179.12),
-                    axis(0.24, 0.18, 341.76),
-                    WHITE,
-                    Paving,
-                );
-                street::dress(&mut m, &mut solids, at, axis, swap);
-                for i in 0..19 {
-                    let z = 17. + 18. * i as f32;
-                    solids.push(palm(&mut m, at(10., 0.16, z), &mut seed, i));
-                    if i % 2 == 0 {
-                        let start = m.vertices.len();
-                        m.add_box(at(9., 2.96, z + 6.), axis(0.14, 5.6, 0.14), DARK, Metal);
-                        solids.push(bounds(&m, start));
-                        m.add_box(at(8.65, 5.8, z + 6.), axis(0.98, 0.14, 0.33), DARK, Metal);
-                        m.add_box(
-                            at(8.42, 5.71, z + 6.),
-                            axis(0.51, 0.06, 0.27),
-                            [1., 0.79, 0.44],
-                            Glow,
-                        );
-                    }
-                }
-                for z in [9., 11., 13.] {
-                    let start = m.vertices.len();
-                    m.add_cylinder(at(8.7, 0.59, z), Vec3::Y, 0.105, 0.86, 10, DARK, Metal);
-                    solids.push(bounds(&m, start));
-                }
-                for z in [29., 65.] {
-                    let start = m.vertices.len();
-                    m.add_box(
-                        at(11., 0.62, z),
-                        axis(0.65, 0.1, 2.),
-                        [0.42, 0.19, 0.08],
-                        Matte,
-                    );
-                    m.add_box(
-                        at(11.3, 0.87, z),
-                        axis(0.1, 0.48, 2.),
-                        [0.42, 0.19, 0.08],
-                        Matte,
-                    );
-                    for d in [-0.76, 0.76] {
-                        m.add_box(at(11., 0.38, z + d), axis(0.45, 0.44, 0.1), DARK, Metal);
-                    }
-                    solids.push(bounds(&m, start));
-                }
-                for i in 0..13 {
-                    // Stagger the two rows to keep the corner lots separate.
-                    let z = 26. + 24. * i as f32 + if swap { 24. } else { 0. };
-                    let w = 15. + 8. * random(&mut seed);
-                    let depth = 12. + 10. * random(&mut seed);
-                    let h = 14. + 58. * random(&mut seed).powi(2);
-                    let x = 14. + 3. * random(&mut seed);
-                    let wall = [
-                        [0.84, 0.57, 0.43],
-                        [0.72, 0.69, 0.61],
-                        [0.86, 0.74, 0.53],
-                        [0.5, 0.62, 0.61],
-                        [0.68, 0.45, 0.39],
-                    ][(random(&mut seed) * 5.) as usize];
-                    buildings::lot(
-                        &mut m,
-                        &mut solids,
-                        buildings::Lot {
-                            origin: at(x, 0., z),
-                            inward: axis(side, 0., 0.),
-                            tangent: axis(0., 0., along),
-                            w,
-                            depth,
-                            h,
-                            wall,
-                            style: (i + usize::from(side > 0.) + usize::from(swap)) % 3,
-                            close: i < 4,
-                        },
-                    );
+                for offset in [25., 45.] {
+                    visit(v(x + 45. - side * 30., 0., z + offset), side, index);
+                    index += 1;
                 }
             }
         }
     }
+}
+
+fn build() -> (Mesh, Vec<Bounds>) {
+    let mut m = Mesh::default();
+    let mut solids = Vec::new();
+    let mut seed = 93;
+    fronts(|origin, side, i| {
+        let mut lot = Mesh::default();
+        let wall = [[0.84,0.57,0.43], [0.72,0.69,0.61], [0.86,0.74,0.53],
+            [0.5,0.62,0.61], [0.68,0.45,0.39]][i % 5];
+        buildings::lot(&mut lot, &mut solids, buildings::Lot {
+            origin, inward: Vec3::X * side, tangent: Vec3::Z,
+            w: 18., depth: 17. + random(&mut seed)*8.,
+            h: 16. + 58.*random(&mut seed).powi(2), wall,
+            style: i % 3, close: origin.x.abs() < 80.,
+        });
+        // Curtain walls start above the shop windows.
+        lot.vertices.retain(|p| p.material != Material::Glass.id() || p.position[1] > 3.);
+        m.append(&lot);
+        let base = origin + v(-5.6 * side, 0., -6.);
+        solids.push(kage_assets::vegetation::palm::palm(&mut m, base, &mut seed, i));
+    });
+    for axis in [-180., -90., 0., 90., 180.] {
+        for i in -10..32 {
+            let z = 8. * i as f32;
+            if (z.rem_euclid(90.) - 45.).abs() < 33. && z < 240. {
+                m.add_box(v(axis,0.01,z), v(0.17,0.01,4.), [0.99,0.68,0.22], Material::Matte);
+            }
+        }
+        if axis < -90. { continue; }
+        for i in -7..=7 {
+            m.add_box(v(i as f32,0.01,axis+10.), v(0.55,0.01,3.), WHITE, Material::Matte);
+        }
+    }
     (m, solids)
+}
+
+pub(super) fn props() -> Vec<Breakable> {
+    use PropKind::*;
+    let mut out = Vec::new();
+    fronts(|origin, side, i| {
+        let mut put = |kind, x, z, half_extents| out.push(Breakable {
+            kind, position: origin + v(side*x,0.,z),
+            yaw: side * std::f32::consts::FRAC_PI_2, half_extents, broken: false,
+        });
+        for j in -4..=4 {
+            put(GlassPane, 0., j as f32 * 2., v(0.06,1.35,0.98));
+        }
+        put(StreetLamp, -6., 0., v(0.14,2.9,0.14));
+        let (kind, size) = match i % 4 {
+            0 => (TrafficLight, v(0.22,2.4,0.22)),
+            1 => (Bench, v(0.36,0.5,1.)),
+            2 => (Hydrant, v(0.22,0.44,0.22)),
+            _ => (Bin, v(0.35,0.55,0.35)),
+        };
+        put(kind, -5.6, if i % 4 == 0 { -15. } else { 6. }, size);
+    });
+    out
 }
 
 #[test]
