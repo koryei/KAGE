@@ -124,13 +124,14 @@ fn launch_squat_and_rebound() {
         car.step(&GAS, DT);
         peak = peak.max(pitch(&car));
     }
-    assert!((2.9..4.4).contains(&peak), "squat {peak}");
+    assert!((1.5..3.0).contains(&peak), "squat {peak}");
     let mut rebound = 0.0_f32;
     for _ in 0..60 {
         car.step(&CarInput::default(), DT);
         rebound = rebound.min(pitch(&car));
     }
-    assert!(rebound < -0.15, "rebound {rebound}");
+    // The nose dips just past level and settles; it must not keep nodding.
+    assert!((-0.5..-0.01).contains(&rebound), "rebound {rebound}");
     assert!(pitch(&car).abs() < 0.25);
 }
 
@@ -152,7 +153,8 @@ fn stopping_distance() {
             break;
         }
     }
-    assert!((4.2..6.2).contains(&dive), "dive {dive}");
+    // PLAN.md section 6: a hard brake pitches the nose down 1.5 to 4 degrees.
+    assert!((1.5..4.0).contains(&dive), "dive {dive}");
     assert!(car.speed() < 0.1);
     assert!((33.0..55.0).contains(&start.distance(car.position())));
 }
@@ -174,7 +176,8 @@ fn outward_roll() {
         let right = car.forward().cross(Vec3::Y);
         peak = peak.max(up.dot(right).asin().to_degrees());
     }
-    assert!((5.5..9.8).contains(&peak), "roll {peak}");
+    // docs/LOOK_AND_FEEL.md: 4 to 6 degrees of body roll in a hard corner.
+    assert!((4.0..6.0).contains(&peak), "roll {peak}");
 }
 
 #[test]

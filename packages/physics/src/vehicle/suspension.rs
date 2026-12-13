@@ -52,7 +52,7 @@ impl Vehicle {
         }
         for i in [0, 2] {
             let difference = self.wheels[i].compression - self.wheels[i + 1].compression;
-            let bar = if i == 0 { 4700. } else { 3100. };
+            let bar = if i == 0 { 9000. } else { 6000. };
             let transfer = difference * bar * self.tuning.anti_roll;
             self.wheels[i].load += transfer;
             self.wheels[i + 1].load -= transfer;

@@ -250,12 +250,14 @@ impl Vehicle {
         }
         self.wet = wet;
         // Spring the visible body separately so it cannot unload a wheel on a crest.
-        // Only tyre forces drive it, not gravity or landing shocks.
+        // Only tyre forces drive it, not gravity or landing shocks. The springs
+        // already lean the car, so this only adds a little weight on top, and it
+        // is damped enough to move over once and settle instead of wobbling.
         let accel = traction / MASS;
-        let pitch = (-0.0035 * accel.z).clamp(-0.035, 0.025);
-        let roll = (0.011 * accel.x).clamp(-0.071, 0.071);
+        let pitch = (-0.0012 * accel.z).clamp(-0.012, 0.009);
+        let roll = (0.0015 * accel.x).clamp(-0.01, 0.01);
         let target = Vec3::new(pitch, 0., roll);
-        self.lean_rate += ((target - self.lean) * 144. - self.lean_rate * 5.5) * dt;
+        self.lean_rate += ((target - self.lean) * 144. - self.lean_rate * 17.) * dt;
         self.lean += self.lean_rate * dt;
         let inertia = Vec3::new(2350., YAW_INERTIA, 680.);
         let gyro = self.rates.cross(inertia * self.rates);
