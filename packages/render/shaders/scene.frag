@@ -84,8 +84,11 @@ vec3 interior(vec2 p, vec2 halfSize, vec3 view, float seed, bool shop) {
         shade *= .52+.48*smoothstep(.02,.13,abs(fract(u*.85+seed)-.5));
         shade *= .28+.72*smoothstep(-.86,-.74,hit.y);
         if (shop && hit.y<.48) {
-            vec2 cell = vec2(u*4.0,hit.y*2.6);
-            shade *= (.3+hash(floor(cell)))*smoothstep(.02,.17,fract(cell.y));
+            // Shelves with stock that changes softly along them. Hard random
+            // squares here looked like broken pixels when driving past.
+            float shelf = hit.y*2.6;
+            shade *= .55+.45*smoothstep(.02,.22,fract(shelf));
+            shade *= .7+.6*valueNoise(vec2(u*1.3+seed*9.0,floor(shelf)*3.1));
         }
     }
     return tint*light*shade;
