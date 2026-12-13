@@ -14,4 +14,4 @@ KAGE (Koryei's Advanced Game Engine) is a Rust, WebAssembly and WebGL 2 open-wor
 - Phase 1 ends at Gate G1 (the scorecard in `PLAN.md`). Do not start Phase 2 work before it passes.
 
 ## Where things stand (2026-12-12)
-The open-world build is on `feat/open-world` (pull request #7, stacked on #4). Driving, crashes, breakable street furniture, the helicopter, traffic and pedestrians work. Walking, jet flight and sound are not built, and the look has not passed Gate G1. Next: a person drives it and tunes the handling.
+Everything is on `main`, the only long-lived branch: work happens on a short branch that is merged and deleted. Driving, crashes, breakable street furniture, the helicopter, traffic and pedestrians work. Walking, jet flight and sound are not built, and the look has not passed Gate G1. Next: a person drives it and says how the handling feels.
