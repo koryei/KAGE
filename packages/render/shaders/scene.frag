@@ -47,6 +47,22 @@ uniform int carCount;
 uniform vec3 centers[8];
 uniform vec2 axes[8];
 
+// What a building window mirrors. The live reflection map is drawn from the
+// car, so on walls it swims and breaks into blocks as you drive. Windows mirror
+// the sky and a soft row of buildings instead, which stay put.
+vec3 skyline(vec3 r) {
+    vec2 heading = r.xz/max(length(r.xz),.001);
+    float roofline = .12+.34*valueNoise(heading*5.0);
+    vec3 across = mix(vec3(.10,.11,.13),vec3(.34,.33,.34),smoothstep(-.1,roofline,r.y));
+    return mix(across,sky(r),smoothstep(roofline-.05,roofline+.09,r.y));
+}
+
+bool onVehicle() {
+    for (int i=0; i<carCount; ++i)
+        if (distance(world.xz,centers[i].xz)<2.6 && world.y<centers[i].y+1.8) return true;
+    return false;
+}
+
 // Ray from the pane to the first side, ceiling, floor or back of a virtual room.
 vec3 interior(vec2 p, vec2 halfSize, vec3 view, float seed, bool shop) {
     vec2 travel = (halfSize-sign(view.xy)*p)/max(abs(view.xy),vec2(.0001));
@@ -91,7 +107,7 @@ vec3 facade(vec3 wall, vec3 n, vec3 ray, vec3 reflected, float aa, bool shop) {
     vec3 room = interior(p,size,view,seed,shop);
     float reveal = smoothstep(-.025,.13,-edge);
     float sheen = .075+.09*seed+.48*pow(1.0-clamp(view.z,0.0,1.0),4.0);
-    vec3 glass = mix(room*(.28+.72*reveal),probe(reflected),sheen);
+    vec3 glass = mix(room*(.28+.72*reveal),skyline(reflected),sheen);
     vec3 trim = wall*(p.y<0.0 && d.y>d.x ? .58 : .12);
     return mix(mix(wall,trim,frame),glass,pane);
 }
@@ -219,8 +235,11 @@ void main() {
     } else if (id == 4) {
         if (albedo.g>.13 && abs(n.y)<.15) {
             color = facade(color,n,ray,r,aa,true);
+        } else if (onVehicle()) {
+            // Darker than a wall of glass, so the cabin reads as a cabin.
+            color = mix(color*.35,probe(r),.12+.68*fresnel);
         } else {
-            color = mix(color*.35,probe(r),.24+.68*fresnel);
+            color = mix(color*.35,skyline(r),.24+.68*fresnel);
         }
     } else if (id == 5) {
         // Object-space particles stay attached to the moving panels.
