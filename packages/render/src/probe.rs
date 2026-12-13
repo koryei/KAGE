@@ -2,7 +2,7 @@ use glam::{Mat4, Vec3};
 use glow::{HasContext, *};
 use std::cell::Cell;
 
-const SIDE: i32 = 128;
+const SIDE: i32 = 512;
 
 pub struct Probe {
     pub texture: Texture,
