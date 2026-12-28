@@ -1,4 +1,4 @@
-use super::{build_program, Mesh, MeshId, Particle, Renderer};
+use super::{shaders, Mesh, MeshId, Particle, Renderer};
 use glam::Mat4;
 use glow::{HasContext, *};
 
@@ -84,7 +84,7 @@ impl Renderer {
 }
 
 pub(super) struct Puffs {
-    program: Program,
+    program: shaders::Puff,
     array: VertexArray,
     buffer: Buffer,
     capacity: usize,
@@ -94,18 +94,14 @@ pub(super) struct Puffs {
 
 impl Puffs {
     pub fn new(gl: &Context) -> Result<Self, String> {
-        let program = build_program(
-            gl,
-            include_str!("../shaders/puff.vert"),
-            include_str!("../shaders/puff.frag"),
-        )?;
+        let program = shaders::Puff::new(gl)?;
         unsafe {
             let array = gl
                 .create_vertex_array()
-                .inspect_err(|_| gl.delete_program(program))?;
+                .inspect_err(|_| gl.delete_program(program.id))?;
             let buffer = gl.create_buffer().inspect_err(|_| {
                 gl.delete_vertex_array(array);
-                gl.delete_program(program);
+                gl.delete_program(program.id);
             })?;
             gl.bind_vertex_array(Some(array));
             gl.bind_buffer(ARRAY_BUFFER, Some(buffer));
@@ -145,10 +141,9 @@ impl Puffs {
         }
         stream(gl, self.buffer, &mut self.capacity, bytes(&self.data));
         unsafe {
-            gl.use_program(Some(self.program));
-            let u = |name| gl.get_uniform_location(self.program, name);
-            gl.uniform_matrix_4_f32_slice(u("vp").as_ref(), false, &vp.to_cols_array());
-            gl.uniform_3_f32(u("sun").as_ref(), sun.x, sun.y, sun.z);
+            gl.use_program(Some(self.program.id));
+            gl.uniform_matrix_4_f32_slice(Some(&self.program.vp), false, &vp.to_cols_array());
+            gl.uniform_3_f32(Some(&self.program.sun), sun.x, sun.y, sun.z);
             gl.bind_vertex_array(Some(self.array));
             gl.depth_mask(false);
             gl.enable(BLEND);
@@ -164,7 +159,7 @@ impl Puffs {
         unsafe {
             gl.delete_vertex_array(self.array);
             gl.delete_buffer(self.buffer);
-            gl.delete_program(self.program);
+            gl.delete_program(self.program.id);
         }
     }
 }

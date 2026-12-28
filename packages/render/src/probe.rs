@@ -7,7 +7,7 @@ const LEVELS: i32 = SIDE.ilog2() as i32 + 1;
 
 pub struct Probe {
     pub texture: Texture,
-    pub city: Program,
+    pub city: super::shaders::City,
     pub encoded: bool,
     depth: Texture,
     frame: Framebuffer,
@@ -15,7 +15,7 @@ pub struct Probe {
 }
 
 // Cheap diffuse city pass; never sample the cube while writing it.
-const CITY: &str = concat!(
+pub(super) const CITY: &str = concat!(
     include_str!("../shaders/common.glsl"),
     r#"
 in vec3 albedo, faceNormal, world;
@@ -39,14 +39,14 @@ void main() {
 
 impl Probe {
     pub fn new(gl: &Context) -> Result<Self, String> {
-        let city = super::build_program(gl, include_str!("../shaders/scene.vert"), CITY)?;
+        let city = super::shaders::City::new(gl)?;
         unsafe {
             let depth = gl
                 .create_texture()
-                .inspect_err(|_| gl.delete_program(city))?;
+                .inspect_err(|_| gl.delete_program(city.id))?;
             let frame = gl.create_framebuffer().inspect_err(|_| {
                 gl.delete_texture(depth);
-                gl.delete_program(city);
+                gl.delete_program(city.id);
             })?;
             gl.bind_texture(TEXTURE_2D, Some(depth));
             gl.tex_storage_2d(TEXTURE_2D, 1, DEPTH_COMPONENT24, SIDE, SIDE);
@@ -64,7 +64,7 @@ impl Probe {
             let texture = cube.inspect_err(|_| {
                 gl.delete_framebuffer(frame);
                 gl.delete_texture(depth);
-                gl.delete_program(city);
+                gl.delete_program(city.id);
             })?;
             Ok(Self {
                 texture,
@@ -148,7 +148,7 @@ impl Probe {
 
     pub fn destroy(&self, gl: &Context) {
         unsafe {
-            gl.delete_program(self.city);
+            gl.delete_program(self.city.id);
             gl.delete_framebuffer(self.frame);
             gl.delete_texture(self.texture);
             gl.delete_texture(self.depth);

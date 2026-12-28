@@ -20,7 +20,7 @@ fn adaptation(dt: f32) -> f32 {
 }
 
 pub struct Post {
-    program: Program,
+    program: super::shaders::Post,
     format: u32,
     targets: Targets,
     last: Option<f64>,
@@ -38,13 +38,9 @@ impl Post {
             gl.get_parameter_i32_slice(VIEWPORT, &mut viewport);
         }
         let size = (viewport[2].max(1), viewport[3].max(1));
-        let program = super::build_program(
-            gl,
-            include_str!("../shaders/sky.vert"),
-            include_str!("../shaders/post.frag"),
-        )?;
+        let program = super::shaders::Post::new(gl)?;
         let targets = Targets::new(gl, size, format)
-            .inspect_err(|_| unsafe { gl.delete_program(program) })?;
+            .inspect_err(|_| unsafe { gl.delete_program(program.id) })?;
         Ok(Self {
             program,
             format,
@@ -71,33 +67,27 @@ impl Post {
             .last
             .replace(now)
             .map_or(1.0, |t| adaptation((now - t) as f32));
-        let p = self.program;
+        let p = &self.program;
         let t = &mut self.targets;
         unsafe {
             gl.disable(DEPTH_TEST);
-            gl.use_program(Some(p));
-            let uniform = |name| gl.get_uniform_location(p, name);
-            for (i, name) in ["source", "extra", "exposure", "depthMap", "effects"]
-                .iter()
+            gl.use_program(Some(p.id));
+            for (i, location) in [&p.source, &p.extra, &p.exposure, &p.depth, &p.effects]
+                .into_iter()
                 .enumerate()
             {
-                gl.uniform_1_i32(uniform(name).as_ref(), i as i32);
+                gl.uniform_1_i32(Some(location), i as i32);
             }
-            gl.uniform_1_f32(uniform("weight").as_ref(), weight);
+            gl.uniform_1_f32(Some(&p.weight), weight);
             gl.uniform_1_f32(
-                uniform("threshold").as_ref(),
+                Some(&p.threshold),
                 if self.format == RGBA16F { 1.65 } else { 0.82 },
             );
             gl.active_texture(TEXTURE3);
             gl.bind_texture(TEXTURE_2D, t.scene.depth);
             let sun = vp * sun.extend(0.0);
-            gl.uniform_3_f32(uniform("sunClip").as_ref(), sun.x, sun.y, sun.w);
-            gl.uniform_matrix_4_f32_slice(
-                uniform("invVP").as_ref(),
-                false,
-                &vp.inverse().to_cols_array(),
-            );
-            let mode = uniform("mode");
+            gl.uniform_3_f32(Some(&p.sun), sun.x, sun.y, sun.w);
+            gl.uniform_matrix_4_f32_slice(Some(&p.inverse), false, &vp.inverse().to_cols_array());
             let pass = |kind, dst: Option<&Target>, inputs: &[&Target]| {
                 if let Some(out) = dst {
                     out.bind(gl);
@@ -112,7 +102,7 @@ impl Post {
                         Some(inputs.get(unit).unwrap_or(&inputs[0]).color),
                     );
                 }
-                gl.uniform_1_i32(mode.as_ref(), kind);
+                gl.uniform_1_i32(Some(&p.mode), kind);
                 gl.draw_arrays(TRIANGLES, 0, 3);
             };
             pass(7, Some(&t.effects[0]), &[&t.scene]);
@@ -149,7 +139,7 @@ impl Post {
     pub fn destroy(&self, gl: &Context) {
         self.targets.destroy(gl);
         unsafe {
-            gl.delete_program(self.program);
+            gl.delete_program(self.program.id);
         }
     }
 }
