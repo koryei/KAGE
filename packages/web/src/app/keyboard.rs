@@ -10,6 +10,8 @@ pub struct Keys {
     pub tuning: bool,
     pub reset: bool,
     pub toggle: bool,
+    pub debug: bool,
+    pub time_step: i8,
 }
 
 impl Keys {
@@ -44,12 +46,29 @@ pub fn listen(window: &Window) -> Rc<RefCell<Keys>> {
                     let mut keys = state.borrow_mut();
                     *keys = Keys {
                         tuning: !keys.tuning,
+                        debug: keys.debug,
                         ..Keys::default()
                     };
                 }
                 return;
             }
+            if code == "Backquote" {
+                event.prevent_default();
+                if pressed && !event.repeat() {
+                    let mut keys = state.borrow_mut();
+                    keys.debug = !keys.debug;
+                }
+                return;
+            }
             if state.borrow().tuning {
+                return;
+            }
+            if matches!(code.as_str(), "BracketLeft" | "BracketRight") {
+                event.prevent_default();
+                if pressed {
+                    let mut keys = state.borrow_mut();
+                    keys.time_step += if code == "BracketRight" { 1 } else { -1 };
+                }
                 return;
             }
             if !matches!(

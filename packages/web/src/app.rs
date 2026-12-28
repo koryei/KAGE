@@ -78,6 +78,8 @@ pub fn run() {
         web_sys::UrlSearchParams::new_with_str(&window.location().search().unwrap()).unwrap();
     let at = query.get("at");
     let debug = query.get("debug").as_deref() == Some("1");
+    let keys = keyboard::listen(&window);
+    keys.borrow_mut().debug = debug;
     if debug {
         counter.remove_attribute("hidden").unwrap();
     }
@@ -95,19 +97,34 @@ pub fn run() {
     let mut models = models::Models::new(&mut renderer);
     let mut fx = effects::Effects::default();
     let mut camera = camera::Camera::new(&window, car.position());
-    let keys = keyboard::listen(&window);
     let mut clock = FixedStep::new(1. / 120., 16);
     let mut panel = hud::Hud::new(&document, starts);
     let mut previous = None;
     let mut fps = 0.;
     let mut history = std::collections::VecDeque::new();
     let mut wet = 0.;
+    let mut sun_hour = 17.0_f32;
+    let mut shown_debug = debug;
     let body = document.body().unwrap();
     let mut items = Vec::new();
     animate(move |now| {
         let ground: &world::Terrain = &terrain;
         let dt = ((now - previous.replace(now).unwrap_or(now)) * 0.001) as f32;
         let mut keys = keys.borrow_mut();
+        if keys.debug != shown_debug {
+            shown_debug = keys.debug;
+            if shown_debug {
+                counter.remove_attribute("hidden").unwrap();
+            } else {
+                counter.set_attribute("hidden", "").unwrap();
+            }
+        }
+        let step_hour = std::mem::take(&mut keys.time_step);
+        if step_hour != 0 {
+            sun_hour = (sun_hour + step_hour as f32 * 0.5).clamp(6.0, 18.0);
+            renderer.set_sun_hour(sun_hour);
+            panel.sun_time(now, sun_hour);
+        }
         if wet > 0. {
             wet -= dt;
             keys.reset |= wet <= 0.;
@@ -248,7 +265,7 @@ pub fn run() {
             car.dents().len()
         );
         body.set_attribute("data-telemetry", &data).unwrap();
-        if debug && dt > 0. {
+        if shown_debug && dt > 0. {
             fps = if fps == 0. {
                 dt.recip()
             } else {

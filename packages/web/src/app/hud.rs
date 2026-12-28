@@ -79,12 +79,23 @@ impl Hud {
     }
 
     fn alert(&mut self, now: f64, message: String) {
-        // One line per kind of news: a second bump replaces the first crash line.
-        let crash = message.starts_with("Crash");
-        self.feed
-            .retain(|(_, line)| *line != message && !(crash && line.starts_with("Crash")));
+        // One line per kind of news: a second bump or clock tick replaces the previous line.
+        let group = ["Crash", "Time ·"]
+            .into_iter()
+            .find(|prefix| message.starts_with(prefix));
+        self.feed.retain(|(_, line)| {
+            *line != message && !group.is_some_and(|prefix| line.starts_with(prefix))
+        });
         self.feed.insert(0, (now + 3800., message));
         self.feed.truncate(3);
+    }
+
+    pub fn sun_time(&mut self, now: f64, hour: f32) {
+        let minutes = (hour * 60.).round() as i32;
+        self.alert(
+            now,
+            format!("Time · {:02}:{:02}", minutes / 60, minutes % 60),
+        );
     }
 
     pub fn event(&mut self, event: Event, now: f64) {
