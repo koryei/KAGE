@@ -1,112 +1,22 @@
-use std::{cell::RefCell, collections::HashSet, rc::Rc};
+use std::{cell::RefCell, rc::Rc};
 
 use glam::{Mat4, Vec3};
-mod hud;
 use kage_assets::vehicles::sports_car::{car_body_mesh, wheel_mesh};
 use kage_core::fixed_step::FixedStep;
 use kage_core::sim::{Event, Ground, Scenery};
 use kage_physics::aircraft::{HeliInput, Helicopter};
-use kage_physics::vehicle::{CarInput, Vehicle};
+use kage_physics::vehicle::Vehicle;
 use kage_render::Renderer;
 use kage_world::{self as world, life::Life};
-mod effects;
-mod models;
-mod starts;
 use wasm_bindgen::{closure::Closure, JsCast};
-use web_sys::{HtmlCanvasElement, KeyboardEvent, WebGl2RenderingContext, Window};
+use web_sys::{HtmlCanvasElement, WebGl2RenderingContext, Window};
 
 mod camera;
-
-#[derive(Default)]
-struct Keys {
-    held: HashSet<String>,
-    tuning: bool,
-    reset: bool,
-    toggle: bool,
-}
-
-impl Keys {
-    fn input(&self) -> CarInput {
-        let down = |key: &str, arrow: &str| {
-            if self.held.contains(key) || self.held.contains(arrow) {
-                1.0
-            } else {
-                0.0
-            }
-        };
-        CarInput {
-            throttle: down("KeyW", "ArrowUp") - down("KeyS", "ArrowDown"),
-            steer: down("KeyA", "ArrowLeft") - down("KeyD", "ArrowRight"),
-            handbrake: self.held.contains("Space"),
-        }
-    }
-}
-
-fn keyboard(window: &Window) -> Rc<RefCell<Keys>> {
-    let keys = Rc::new(RefCell::new(Keys::default()));
-    for (name, pressed) in [("keydown", true), ("keyup", false)] {
-        let state = keys.clone();
-        let listener = Closure::<dyn FnMut(KeyboardEvent)>::new(move |event: KeyboardEvent| {
-            let code = event.code();
-            if matches!(code.as_str(), "KeyT" | "F2") {
-                event.prevent_default();
-                if pressed && !event.repeat() {
-                    let mut keys = state.borrow_mut();
-                    *keys = Keys {
-                        tuning: !keys.tuning,
-                        ..Keys::default()
-                    };
-                }
-                return;
-            }
-            if state.borrow().tuning {
-                return;
-            }
-            if !matches!(
-                code.as_str(),
-                "KeyW"
-                    | "KeyS"
-                    | "KeyA"
-                    | "KeyD"
-                    | "Space"
-                    | "KeyR"
-                    | "KeyE"
-                    | "KeyC"
-                    | "ArrowUp"
-                    | "ArrowDown"
-                    | "ArrowLeft"
-                    | "ArrowRight"
-            ) {
-                return;
-            }
-            event.prevent_default();
-            let mut keys = state.borrow_mut();
-            if pressed {
-                if code == "KeyR" && !event.repeat() {
-                    keys.reset = true;
-                }
-                if code == "KeyE" && !event.repeat() {
-                    keys.toggle = true;
-                }
-                keys.held.insert(code);
-            } else {
-                keys.held.remove(&code);
-            }
-        });
-        window
-            .add_event_listener_with_callback(name, listener.as_ref().unchecked_ref())
-            .unwrap();
-        listener.forget();
-    }
-    // The browser may send keyup to another tab.
-    let state = keys.clone();
-    let blur = Closure::<dyn FnMut()>::new(move || state.borrow_mut().held.clear());
-    window
-        .add_event_listener_with_callback("blur", blur.as_ref().unchecked_ref())
-        .unwrap();
-    blur.forget();
-    keys
-}
+mod effects;
+mod hud;
+mod keyboard;
+mod models;
+mod starts;
 
 fn resize(canvas: &HtmlCanvasElement, window: &Window) -> (i32, i32) {
     let scale = window.device_pixel_ratio().min(2.0);
@@ -143,9 +53,6 @@ pub fn run() {
     let window = web_sys::window().unwrap();
     let document = window.document().unwrap();
     let hud = document.get_element_by_id("hud").unwrap();
-    let speed = document.get_element_by_id("speed").unwrap();
-    let gear = document.get_element_by_id("gear").unwrap();
-    let revs = document.get_element_by_id("revs").unwrap();
     let counter = document.get_element_by_id("fps").unwrap();
     let canvas: HtmlCanvasElement = document
         .get_element_by_id("game")
@@ -167,9 +74,13 @@ pub fn run() {
     let terrain = world::terrain();
     let ground: &world::Terrain = &terrain;
     let starts = starts::points(ground);
-    let at = web_sys::UrlSearchParams::new_with_str(&window.location().search().unwrap())
-        .unwrap()
-        .get("at");
+    let query =
+        web_sys::UrlSearchParams::new_with_str(&window.location().search().unwrap()).unwrap();
+    let at = query.get("at");
+    let debug = query.get("debug").as_deref() == Some("1");
+    if debug {
+        counter.remove_attribute("hidden").unwrap();
+    }
     let initial = starts
         .iter()
         .find(|s| Some(s.0) == at.as_deref())
@@ -184,7 +95,7 @@ pub fn run() {
     let mut models = models::Models::new(&mut renderer);
     let mut fx = effects::Effects::default();
     let mut camera = camera::Camera::new(&window, car.position());
-    let keys = keyboard(&window);
+    let keys = keyboard::listen(&window);
     let mut clock = FixedStep::new(1. / 120., 16);
     let mut panel = hud::Hud::new(&document, starts);
     let mut previous = None;
@@ -246,7 +157,7 @@ pub fn run() {
         let step = clock.step_seconds();
         for _ in 0..clock.advance(dt) {
             history.push_back(now);
-            life.update(step, car.position(), car.yaw(), ground);
+            life.update(step, car.position(), car.speed(), ground);
             boxes.truncate(fixed);
             boxes.extend_from_slice(&life.car_boxes());
             let mut scene = Scenery {
@@ -326,7 +237,9 @@ pub fn run() {
         };
         let g = if flying { 0 } else { car.gear() };
         let altitude = (pos.y - ground.contact(pos.x, pos.z).height).max(0.);
-        panel.draw(&car, &heli, flying.then_some(altitude), &life, now);
+        let flight = flying.then(|| (altitude, heli.velocity().y));
+        panel.instruments(&car, kmh, rpm, flight);
+        panel.draw(&car, &heli, flying, &life, now);
         let broken = props.iter().filter(|p| p.broken).count();
         let Vec3 { x, y, z } = pos;
         let data = format!(
@@ -335,29 +248,13 @@ pub fn run() {
             car.dents().len()
         );
         body.set_attribute("data-telemetry", &data).unwrap();
-        if dt > 0. {
+        if debug && dt > 0. {
             fps = if fps == 0. {
                 dt.recip()
             } else {
                 fps * 0.9 + 0.1 / dt
             };
+            counter.set_text_content(Some(&format!("{fps:.0} FPS  ·  {hz} Hz")));
         }
-        speed.set_text_content(Some(&format!("{kmh:.0}")));
-        let label = match g {
-            // The helicopter has no gearbox.
-            _ if flying => String::new(),
-            -1 => "R".into(),
-            0 => "N".into(),
-            n => n.to_string(),
-        };
-        gear.set_text_content(Some(&label));
-        let fill = if flying {
-            heli.rotor_speed()
-        } else {
-            rpm / 7200.
-        };
-        revs.set_attribute("style", &format!("transform:scaleX({fill})"))
-            .unwrap();
-        counter.set_text_content(Some(&format!("{fps:.0} FPS  ·  {hz} Hz")));
     });
 }

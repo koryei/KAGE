@@ -11,16 +11,21 @@
     #hud { position: fixed; inset: 0; pointer-events: none; color: white;
            font: 13px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums;
            text-shadow: 0 1px 4px #000a; }
-    #meter, #hint { position: absolute; bottom: 3vh; background: #10172299;
-                    border-radius: 8px; padding: 12px 16px; }
+    #meter, #flight, #hint { position: absolute; background: #101722df; border-radius: 8px; padding: 12px 16px; }
+    #meter, #flight { bottom: 3vh; right: 2vw; min-width: 146px; text-align: right; color: #ffd9ab; font-weight: 600; }
+    #flight { color: #95ead9; min-width: 164px; }
+    #flight div { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
+    #flight div + div { margin-top: 9px; }
+    #flight b { color: white; }
     #gear { display: inline-block; width: 1em; margin-left: 10px; font-size: 22px; }
     #track { height: 3px; margin-top: 7px; background: #ffffff38; }
     #revs { height: 100%; background: #ffb36a; transform-origin: left; }
-    #meter { min-width: 146px; text-align: right; right: 2vw; color: #ffd9ab; font-weight: 600; }
-    #speed { color: white; font-size: 40px; letter-spacing: -1px; }
+    #speed, #airspeed { color: white; font-size: 40px; letter-spacing: -1px; }
     #fps { position: absolute; right: 2vw; top: 2vh; font-size: 11px; }
-    #hint { left: 50%; transform: translateX(-50%); bottom: auto; top: 7vh; line-height:1.6; width:min(440px,75vw); text-align:center; animation: fade 1s 8s forwards; }
-    @keyframes fade { to { opacity: 0; } }
+    #hint { left: 50%; transform: translateX(-50%); top: 3vh; width: max-content; max-width: 82vw;
+            text-align: center; line-height: 1.5; padding: 6px 12px; animation: fade 0.6s 5s forwards; }
+    #hud:has(#tuner:not([hidden]), #flight:not([hidden])) #hint { visibility: hidden; }
+    @keyframes fade { to { opacity: 0; visibility: hidden; } }
     #map, #feed, #subtitle, #prompt, #tuner { position:absolute; background:#101722df; border-radius:9px; }
     #map { left:2vw; bottom:3vh; width:min(36vw,180px); border:1px solid #ffffff40; }
     #feed { left:2vw; top:3vh; white-space:pre-line; line-height:1.8; border-left:3px solid #ffb36a; }
@@ -31,8 +36,12 @@
     #loads { float:left; display:grid; grid-template-columns:repeat(2,7px); gap:5px 10px; margin-right:12px; }
     #loads i { height:19px; background:linear-gradient(to top,#95ead9 var(--load),#ffffff30 0); }
     #health { margin-top:10px; }
-    #tuner { pointer-events:auto; top:7vh; right:2vw; padding:18px; max-height:72vh; overflow:auto; accent-color:#ffb36a; }
-    label { display:grid; grid-template-columns:64px 1fr 36px; align-items:center; gap:8px; margin:14px 0; }
+    #tuner { pointer-events:auto; top:6vh; right:2vw; padding:16px; max-height:calc(89vh - 170px);
+             width:min(280px,86vw); overflow:auto; accent-color:#ffb36a; }
+    #tuner p { color:#ffd9ab; margin:8px 0 16px; }
+    #tuner div { display:grid; grid-template-columns:64px 1fr 46px; align-items:center; gap:8px; margin:12px 0; }
+    input { width:100%; min-width:0; margin:0; }
+    output { text-align:right; font-weight:600; }
     button { background:#ffd9ab; border:none; border-radius:5px; padding:7px 14px; }
   </style>
 </head>
@@ -42,20 +51,28 @@
     <div id="meter"><div id="loads" aria-label="Wheel loads"><i id="fl"></i><i id="fr"></i><i id="rl"></i><i id="rr"></i></div><strong id="speed">0</strong> km/h <span id="gear">N</span>
       <div id="track"><div id="revs"></div></div><div id="health"></div>
     </div>
-    <div id="hint">WASD / Arrows drive · Space handbrake · R reset · E board/exit · Space/C up/down · W/S pitch · A/D turn · T/F2 handling</div>
+    <div id="flight" hidden>
+      <div>Airspeed <span><strong id="airspeed"></strong> km/h</span></div>
+      <div>Altitude <b id="altitude"></b></div>
+      <div>Vertical speed <b id="vertical"></b></div>
+      <div>Rotor <b id="rotor"></b></div>
+    </div>
+    <div id="hint">WASD / arrows drive · Space handbrake · R reset · T / Tab handling</div>
     <canvas id="map" width="200" height="200"></canvas>
     <div id="feed"></div><div id="subtitle"></div><div id="prompt"></div>
-    <form id="tuner" hidden><b>Handling · T / F2</b>
-      <label>Grip<input id="t0" type="range" min="0.3" max="3" step="0.01" value="1"><output id="v0"></output></label>
-      <label>Power<input id="t1" type="range" min="0.3" max="3" step="0.01" value="1"><output id="v1"></output></label>
-      <label>Brakes<input id="t2" type="range" min="0.3" max="3" step="0.01" value="1"><output id="v2"></output></label>
-      <label>Springs<input id="t3" type="range" min="0.3" max="3" step="0.01" value="1"><output id="v3"></output></label>
-      <label>Damping<input id="t4" type="range" min="0.3" max="3" step="0.01" value="1"><output id="v4"></output></label>
-      <label>Anti-roll<input id="t5" type="range" min="0.3" max="3" step="0.01" value="1"><output id="v5"></output></label>
-      <label>Steering<input id="t6" type="range" min="0.3" max="3" step="0.01" value="1"><output id="v6"></output></label>
+    <form id="tuner" hidden>
+      <b>Car handling · T / Tab</b>
+      <p>Live multipliers · 1.00× is the default</p>
+      <div><label for="t0">Grip</label><input id="t0" type="range" min="0.3" max="3" step="0.01" value="1"><output id="v0" for="t0">1.00×</output></div>
+      <div><label for="t1">Power</label><input id="t1" type="range" min="0.3" max="3" step="0.01" value="1"><output id="v1" for="t1">1.00×</output></div>
+      <div><label for="t2">Brakes</label><input id="t2" type="range" min="0.3" max="3" step="0.01" value="1"><output id="v2" for="t2">1.00×</output></div>
+      <div><label for="t3">Springs</label><input id="t3" type="range" min="0.3" max="3" step="0.01" value="1"><output id="v3" for="t3">1.00×</output></div>
+      <div><label for="t4">Damping</label><input id="t4" type="range" min="0.3" max="3" step="0.01" value="1"><output id="v4" for="t4">1.00×</output></div>
+      <div><label for="t5">Anti-roll</label><input id="t5" type="range" min="0.3" max="3" step="0.01" value="1"><output id="v5" for="t5">1.00×</output></div>
+      <div><label for="t6">Steering</label><input id="t6" type="range" min="0.3" max="3" step="0.01" value="1"><output id="v6" for="t6">1.00×</output></div>
       <button type="reset">Reset</button>
     </form>
-    <div id="fps"></div>
+    <div id="fps" hidden></div>
   </div>
 </body>
 </html>

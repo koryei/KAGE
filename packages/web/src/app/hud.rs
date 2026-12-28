@@ -6,6 +6,8 @@ use web_sys::{CanvasRenderingContext2d, Document, HtmlElement, HtmlInputElement}
 pub struct Hud {
     doc: Document,
     panel: HtmlElement,
+    meter: HtmlElement,
+    flight: HtmlElement,
     sliders: [HtmlInputElement; 7],
     map: CanvasRenderingContext2d,
     roads: Vec<Vec<Vec3>>,
@@ -22,6 +24,8 @@ impl Hud {
         Self {
             doc: doc.clone(),
             panel: element("tuner").dyn_into().unwrap(),
+            meter: element("meter").dyn_into().unwrap(),
+            flight: element("flight").dyn_into().unwrap(),
             sliders: std::array::from_fn(|i| {
                 doc.get_element_by_id(&format!("t{i}"))
                     .unwrap()
@@ -53,11 +57,13 @@ impl Hud {
         if self.panel.hidden() == open {
             self.panel.set_hidden(!open);
         }
+        // Native form resets don't fire input events. Read the controls before
+        // every physics frame, even if the tuner closed right after Reset.
         let [grip, power, brakes, springs, damping, anti_roll, steering] =
             std::array::from_fn(|i| {
                 let value = self.sliders[i].value_as_number() as f32;
                 if open {
-                    self.text(&format!("v{i}"), &format!("{value:.2}"));
+                    self.text(&format!("v{i}"), &format!("{value:.2}×"));
                 }
                 value
             });
@@ -111,15 +117,7 @@ impl Hud {
         }
     }
 
-    pub fn draw(
-        &mut self,
-        car: &Vehicle,
-        heli: &Helicopter,
-        altitude: Option<f32>,
-        life: &Life,
-        now: f64,
-    ) {
-        let flying = altitude.is_some();
+    pub fn draw(&mut self, car: &Vehicle, heli: &Helicopter, flying: bool, life: &Life, now: f64) {
         self.feed.retain(|(until, _)| *until > now);
         let lines: Vec<_> = self.feed.iter().map(|(_, line)| line.as_str()).collect();
         self.text("feed", &lines.join("\n"));
@@ -141,11 +139,36 @@ impl Hud {
             ""
         };
         self.text("prompt", prompt);
-        let status = altitude.map_or_else(
-            || format!("Body  {:.0}%", car.health() * 100.),
-            |height| format!("Altitude  {height:.0} m"),
-        );
-        self.text("health", &status);
+        self.minimap(car, heli.position(), flying);
+    }
+
+    pub fn instruments(&self, car: &Vehicle, kmh: f32, rpm: f32, flight: Option<(f32, f32)>) {
+        let flying = flight.is_some();
+        if self.flight.hidden() == flying {
+            self.flight.set_hidden(!flying);
+            self.meter.set_hidden(flying);
+        }
+        if let Some((altitude, vertical_speed)) = flight {
+            self.text("airspeed", &format!("{kmh:.0}"));
+            self.text("altitude", &format!("{altitude:.0} m"));
+            self.text("vertical", &format!("{vertical_speed:+.1} m/s"));
+            self.text("rotor", &format!("{rpm:.0} RPM"));
+            return;
+        }
+
+        self.text("speed", &format!("{kmh:.0}"));
+        let gear = match car.gear() {
+            -1 => "R".into(),
+            0 => "N".into(),
+            n => n.to_string(),
+        };
+        self.text("gear", &gear);
+        self.doc
+            .get_element_by_id("revs")
+            .unwrap()
+            .set_attribute("style", &format!("transform:scaleX({})", rpm / 7200.))
+            .unwrap();
+        self.text("health", &format!("Body  {:.0}%", car.health() * 100.));
         for (id, wheel) in ["fl", "fr", "rl", "rr"].into_iter().zip(car.wheels()) {
             let load = (wheel.load / 80.).clamp(0., 100.);
             self.doc
@@ -154,7 +177,6 @@ impl Hud {
                 .set_attribute("style", &format!("--load:{load:.0}%"))
                 .unwrap();
         }
-        self.minimap(car, heli.position(), flying);
     }
 
     fn minimap(&self, car: &Vehicle, heli: Vec3, flying: bool) {
