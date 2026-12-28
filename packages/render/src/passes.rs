@@ -16,8 +16,14 @@ impl Shadow {
             gl.bind_texture(TEXTURE_2D, Some(texture));
             gl.tex_storage_2d(TEXTURE_2D, 1, DEPTH_COMPONENT24, SIZE, SIZE);
             for param in [TEXTURE_MIN_FILTER, TEXTURE_MAG_FILTER] {
-                gl.tex_parameter_i32(TEXTURE_2D, param, NEAREST as i32);
+                gl.tex_parameter_i32(TEXTURE_2D, param, LINEAR as i32);
             }
+            gl.tex_parameter_i32(
+                TEXTURE_2D,
+                TEXTURE_COMPARE_MODE,
+                COMPARE_REF_TO_TEXTURE as i32,
+            );
+            gl.tex_parameter_i32(TEXTURE_2D, TEXTURE_COMPARE_FUNC, LEQUAL as i32);
             for param in [TEXTURE_WRAP_S, TEXTURE_WRAP_T] {
                 gl.tex_parameter_i32(TEXTURE_2D, param, CLAMP_TO_EDGE as i32);
             }

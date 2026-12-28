@@ -15,7 +15,9 @@ vec3 bright(vec3 c) {
 }
 
 vec3 aces(vec3 x) {
-    x = min(x,vec3(256.0));
+    // Bend just the highlights below the fitted curve's white cutoff.
+    vec3 high = max(x-.65,vec3(0));
+    x = min(x,vec3(.65))+high/(1.0+.22*high);
     return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.0,1.0);
 }
 
@@ -102,7 +104,7 @@ vec2 lighting(vec2 uv, vec2 texel) {
             }
         }
     }
-    return vec2(min(.62,ao*.19),rays);
+    return vec2(min(.48,ao*.16),rays);
 }
 
 vec2 bilateral(vec2 uv, vec2 texel) {
@@ -134,17 +136,17 @@ void main() {
         c = vec3((logY+8.0)/14.0);
     } else if (mode == 4) {
         float mean = exp2(readColor(uv).r*14.0-8.0);
-        float target = clamp(.19/mean,.22,3.8);
+        float target = clamp(.165/mean,.28,2.15);
         float previous = gain(texture(extra,uv).rg);
         float scaled = mix(previous,target,weight)*255.0/4.0;
         c = vec3(floor(scaled)/255.0,fract(scaled),0.0);
     } else if (mode == 5) {
         vec2 light = texture(effects,uv).rg;
-        c = readColor(uv)*(1.0-light.x)+vec3(.28,.145,.06)*light.y+.045*texture(extra,uv).rgb;
+        c = readColor(uv)*(1.0-light.x)+vec3(.18,.125,.08)*light.y+.032*texture(extra,uv).rgb;
         c *= 1.0-.055*dot(ndc,ndc);
         c = aces(c*gain(texture(exposure,uv).rg));
         // A touch more colour, which the filmic curve takes out of bright surfaces.
-        c = clamp(mix(vec3(luma(c)),c,1.12),0.0,1.0);
+        c = clamp(mix(vec3(luma(c)),c,1.055),.0015,1.0);
         c = srgb(c);
     } else {
         c = fxaa(uv,texel);

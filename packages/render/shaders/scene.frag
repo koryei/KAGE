@@ -1,24 +1,24 @@
 in vec3 world, faceNormal, albedo;
 flat in float kind;
 uniform mat4 lightVP, midVP, farVP;
-uniform highp sampler2D midMap, farMap;
+uniform highp sampler2DShadow midMap, farMap;
 uniform highp samplerCube environment;
 uniform vec3 focus;
 uniform float time;
-uniform highp sampler2D shadowMap;
+uniform highp sampler2DShadow shadowMap;
 
-float shadow(highp sampler2D mapDepth, mat4 vp, float cosine, float scale) {
+float shadow(highp sampler2DShadow mapDepth, mat4 vp, float cosine, float scale) {
     vec3 p = (vp * vec4(world,1.0)).xyz * .5 + .5;
     if (any(lessThan(p,vec3(0))) || any(greaterThanEqual(p,vec3(1)))) return 1.0;
     vec2 texel = 1.0 / vec2(textureSize(mapDepth,0));
     float slope = sqrt(max(0.0,1.0-cosine*cosine)) / max(.15,cosine);
-    float bias = scale*(.000012 + .000065*slope);
+    float bias = scale*(.000012 + .000083*slope);
     float lit = 0.0;
+    // Each tap interpolates four comparisons, not four unrelated depths.
     for (int i=-1; i<=1; ++i) {
         for (int j=-1; j<=1; ++j) {
-            vec2 uv = p.xy + vec2(i,j)*texel;
-            if (any(lessThan(uv,vec2(0))) || any(greaterThanEqual(uv,vec2(1)))) lit += 1.0;
-            else lit += step(p.z-bias,textureLod(mapDepth,uv,0.0).r);
+            vec2 uv = p.xy + vec2(i,j)*texel*1.25;
+            lit += textureLod(mapDepth,vec3(uv,p.z-bias),0.0);
         }
     }
     return lit/9.0;
@@ -134,12 +134,13 @@ float groundAO() {
         if (axisLength<.1) continue;
         vec2 q = abs(vec2(dot(delta,carRight),dot(delta,vec2(-carRight.y,carRight.x))))/axisLength;
         float lift = max(0.0,centers[i].y-world.y-.12);
-        float dist = length(max(q-vec2(.69,1.86),vec2(0.0)));
-        float body = 1.0-smoothstep(.02,.91+lift,dist);
-        float tire = 1.0-smoothstep(.075,.39,length(q-vec2(.83,1.32)));
-        ao *= 1.0-max(.94*body,.99*tire)/(1.0+lift*2.0);
+        float dist = length(max(q-vec2(.56,1.65),vec2(0.0)));
+        float body = 1.0-smoothstep(.0,.83+lift,dist);
+        vec2 contact = (q-vec2(.83,1.32))/vec2(.28,.39);
+        float tire = (1.0-smoothstep(.32,1.0,length(contact)))*(1.0-smoothstep(.0,.28,lift));
+        ao *= (1.0-.73*body/(1.0+lift*3.0))*(1.0-.77*tire);
     }
-    return ao;
+    return max(.085,ao);
 }
 
 // GGX distribution, correlated Smith visibility and Schlick Fresnel.
@@ -181,15 +182,16 @@ void main() {
     if (id == 1) {
         vec2 uv = world.xz;
         float patches = .5+grain(uv,.34,aa)+.31*grain(uv,1.95,aa);
-        float grit = grain(uv,36.0,aa);
-        float aggregate = grain(uv,8.5,aa);
+        vec2 stone = mat2(.8,.6,-.6,.8)*uv;
+        float grit = grain(stone,25.0,aa);
+        float aggregate = grain(uv,7.5,aa);
         float lane = min(abs(uv.x),abs(uv.y));
         float track = abs(abs(mod(lane,3.7)-1.85)-.83);
         float wear = (1.0-smoothstep(.07,.39+aa,track))*detail;
         float moisture = patches+.12*aggregate-.09*wear;
         // Puddles are an accent, not the whole street.
-        float damp = smoothstep(.68,.92,moisture);
-        wet = smoothstep(.88-aa*.13,.95+aa*.13,moisture);
+        float damp = smoothstep(.78,1.0,moisture);
+        wet = smoothstep(.96,1.065,moisture)*detail;
 
         vec2 cell = uv/4.0;
         vec2 box = abs(fract(cell)-.5)-vec2(.27,.15);
@@ -198,11 +200,11 @@ void main() {
         float seam = abs(grain(uv,.87,aa)+.14*grain(uv,5.0,aa));
         float crack = (1.0-smoothstep(.004,.012+aa,seam))*min(1.0,.012/aa)
             *smoothstep(.4,.65,patches)*(1.0-repair)*detail;
-        base *= .64*(.88+.28*patches+.74*grit+.36*aggregate-.14*wear)
-            *(1.0-.28*repair-.54*crack)*(1.0-.3*damp-.23*wet);
-        vec2 slope = vec2(grit+.35*aggregate,grain(uv+13.7,32.0,aa));
-        n = normalize(n+vec3(slope.x,0.0,slope.y)*mix(.32,.012,wet));
-        wet = max(wet,.14*damp);
+        base = mix(base,vec3(dot(base,vec3(.2126,.7152,.0722))),.52);
+        base *= .69*(.92+.16*patches+.88*grit+.43*aggregate-.11*wear)
+            *(1.0-.23*repair-.49*crack)*(1.0-.24*damp-.31*wet);
+        vec2 slope = vec2(grit+.35*aggregate,grain(stone+13.7,23.0,aa));
+        n = normalize(n+vec3(slope.x,0.0,slope.y)*mix(.22,.016,wet));
     } else if (id == 2 || id == 3) {
         vec2 uv = abs(n.y)>.7 ? world.xz : vec2(dot(world.xz,vec2(n.z,-n.x)),world.y);
         float scale = id == 2 ? .72 : 3.2;
@@ -224,19 +226,24 @@ void main() {
     float lit = visibility(nl);
     // A warm sun, but not so orange that sunlit asphalt reads as sand, and
     // shade that takes only part of its colour from the blue sky.
-    vec3 direct = vec3(3.5,2.7,1.95)*lit;
-    vec3 overhead = atmosphere(vec3(0,1,0))*1.25;
-    overhead = mix(overhead,vec3(dot(overhead,vec3(.2126,.7152,.0722))),.5);
-    vec3 ambient = mix(vec3(.13,.095,.08),overhead,.5+.5*n.y);
+    vec3 direct = vec3(3.05,2.76,2.45)*lit;
+    vec3 overhead = atmosphere(vec3(0,1,0))*1.35;
+    overhead = mix(overhead,vec3(dot(overhead,vec3(.2126,.7152,.0722))),.68);
+    vec3 ambient = mix(vec3(.17,.15,.14),max(overhead,vec3(.32,.35,.39)),.5+.5*n.y);
     float rough = .78;
-    if (id == 1) rough = mix(.86,.145,wet);
+    if (id == 1) rough = mix(.86,.21,wet);
     if (id == 4 || id == 10) rough = .18;
     if (id == 5) rough = .34;
     if (id == 7) rough = .32;
     float metal = id == 7 ? .94 : 0.0;
     vec3 color = base*ambient*(1.0-metal)+direct*brdf(base,n,-ray,rough,metal);
     if (id == 1) {
-        if (wet>.005) color += wet*(.045+.82*fresnel)*probe(r,rough);
+        if (wet>.005) {
+            vec3 reflected = probe(r,rough);
+            float y = dot(reflected,vec3(.2126,.7152,.0722));
+            reflected = mix(vec3(y),reflected,.45)/(1.0+1.6*y);
+            color = mix(color,reflected,wet*(.025+.29*fresnel));
+        }
     } else if (id == 3 && abs(n.y)<.15) {
         color = mix(color,facade(color,n,ray,r,aa,false),1.0-smoothstep(.45,1.5,aa));
     } else if (id == 4) {
@@ -269,9 +276,12 @@ void main() {
     if (n.y>.85 && id<=2) color *= groundAO();
     else if (id != 10) color *= .43+.57*smoothstep(.12,1.15,world.y);
     float dist = distance(world,eye);
-    float fog = 1.0-exp(-.00075*max(0.0,dist-30.0));
-    // Haze keeps distant shapes readable, even looking towards the sun.
+    float path = max(0.0,dist-25.0)*.001;
+    float fog = 1.0-exp(-path*(.92+2.8*path));
+    // The coastal mesh stops at 800 m. Match the sky even near the end of the runway.
+    float edge = smoothstep(650.0,800.0,max(abs(world.x),abs(world.z)));
+    fog = mix(fog,1.0,edge*smoothstep(12.0,130.0,dist));
     vec3 haze = atmosphere(ray);
-    haze *= min(1.0,.9/max(.001,dot(haze,vec3(.2126,.7152,.0722))));
-    pixel = vec4(max(mix(color,haze,fog),vec3(0)),1.0);
+    vec3 bounce = vec3(.004,.005,.006);
+    pixel = vec4(mix(max(color,bounce),haze,fog),1.0);
 }

@@ -32,7 +32,10 @@ vec3 atmosphere(vec3 d) {
     float phaseM = .07958*(1.0-.64)/pow(1.64-1.6*mu,1.5);
     vec3 scatter = (phaseR*rayleigh+phaseM*mie)/extinction;
     vec3 light = exp(-extinction*(.85+.31*path));
-    return 34.0*light*scatter*(1.0-exp(-extinction*path));
+    vec3 skyLight = 34.0*light*scatter*(1.0-exp(-extinction*path));
+    // The long grazing path brightens both the horizon and the fog it meets.
+    float y = dot(skyLight,vec3(.2126,.7152,.0722));
+    return skyLight/(1.0+.40*max(0.0,y-.55));
 }
 
 vec3 sky(vec3 d) {
