@@ -126,7 +126,7 @@ impl Puffs {
         }
     }
 
-    pub fn draw(&mut self, gl: &Context, particles: &[Particle], vp: Mat4) {
+    pub fn draw(&mut self, gl: &Context, particles: &[Particle], vp: Mat4, sun: glam::Vec3) {
         if particles.is_empty() {
             return;
         }
@@ -148,8 +148,7 @@ impl Puffs {
             gl.use_program(Some(self.program));
             let u = |name| gl.get_uniform_location(self.program, name);
             gl.uniform_matrix_4_f32_slice(u("vp").as_ref(), false, &vp.to_cols_array());
-            let s = crate::SUN.normalize();
-            gl.uniform_3_f32(u("sun").as_ref(), s.x, s.y, s.z);
+            gl.uniform_3_f32(u("sun").as_ref(), sun.x, sun.y, sun.z);
             gl.bind_vertex_array(Some(self.array));
             gl.depth_mask(false);
             gl.enable(BLEND);

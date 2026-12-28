@@ -35,6 +35,7 @@ struct Mesh {
 
 pub struct Renderer {
     gl: glow::Context,
+    sun: Vec3,
     program: glow::Program,
     sky: glow::Program,
     depth: glow::Program,
@@ -114,6 +115,7 @@ impl Renderer {
         }
         Ok(Self {
             gl,
+            sun: super::sun_direction(super::DEFAULT_HOUR),
             program,
             sky,
             depth,
@@ -127,6 +129,12 @@ impl Renderer {
             scratch: Vec::new(),
             puffs,
         })
+    }
+
+    /// Set local solar time in fractional hours. Daylight runs from 06:00 to
+    /// 18:00; times outside that range clamp to sunrise or sunset.
+    pub fn set_sun_hour(&mut self, hour: f32) {
+        self.sun = super::sun_direction(hour);
     }
 
     fn geometry(&self, program: glow::Program, items: &[(MeshId, Mat4)], exclude: Option<Vec3>) {
@@ -168,7 +176,7 @@ impl Renderer {
             return;
         }
         let mut post = self.post.borrow_mut();
-        let light = super::light_matrix(focus);
+        let [light, mid, far] = [12., 60., 300.].map(|r| super::cascade(focus, r, self.sun));
         unsafe {
             let matrix = |p, name: &str, m: Mat4| {
                 gl.uniform_matrix_4_f32_slice(
@@ -181,12 +189,10 @@ impl Renderer {
                 gl.use_program(Some(p));
                 let u = |name| gl.get_uniform_location(p, name);
                 gl.uniform_3_f32(u("eye").as_ref(), eye.x, eye.y, eye.z);
-                let s = super::SUN.normalize();
+                let s = self.sun;
                 gl.uniform_3_f32(u("sun").as_ref(), s.x, s.y, s.z);
                 gl.uniform_1_i32(u("encodedProbe").as_ref(), encoded as i32);
             };
-            let mid = super::cascade(focus, 60.0);
-            let far = super::cascade(focus, 300.0);
             gl.use_program(Some(self.depth));
             for (map, vp) in [(&self.shadow, light), (&self.middle, mid), (&self.far, far)] {
                 map.begin(gl);
@@ -271,8 +277,10 @@ impl Renderer {
             gl.bind_texture(glow::TEXTURE_2D, None);
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, None);
-            self.puffs.borrow_mut().draw(gl, particles, view_proj);
-            post.finish(gl, (width, height), view_proj);
+            self.puffs
+                .borrow_mut()
+                .draw(gl, particles, view_proj, self.sun);
+            post.finish(gl, (width, height), view_proj, self.sun);
             gl.use_program(None);
         }
     }

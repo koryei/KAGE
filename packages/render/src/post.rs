@@ -65,7 +65,7 @@ impl Post {
         self.targets.scene.bind(gl);
     }
 
-    pub fn finish(&mut self, gl: &Context, screen: Size, vp: glam::Mat4) {
+    pub fn finish(&mut self, gl: &Context, screen: Size, vp: glam::Mat4, sun: glam::Vec3) {
         let now = seconds();
         let weight = self
             .last
@@ -90,7 +90,7 @@ impl Post {
             );
             gl.active_texture(TEXTURE3);
             gl.bind_texture(TEXTURE_2D, t.scene.depth);
-            let sun = vp * crate::SUN.normalize().extend(0.0);
+            let sun = vp * sun.extend(0.0);
             gl.uniform_3_f32(uniform("sunClip").as_ref(), sun.x, sun.y, sun.w);
             gl.uniform_matrix_4_f32_slice(
                 uniform("invVP").as_ref(),
