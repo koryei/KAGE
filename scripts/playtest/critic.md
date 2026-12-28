@@ -7,7 +7,9 @@ judging only what you can actually see and what the report says. The report's
 `summary` holds measurements recorded ten times a second during each manoeuvre
 (roll and pitch in degrees, seconds airborne, damage, things broken): use them to
 judge the physics, and say which numbers are wrong for a heavy 1,650 kg car. `highestElevationMetres` is height above sea level
-and includes hills, so it is not the height of a jump. If you could
+and includes hills. `summary.jump.jumpApexMetres` is the maximum height above
+ground. `averageFrameMs` and `p95FrameMs` measure animation frame intervals
+during each manoeuvre, excluding pauses between key holds. If you could
 not open an image, say so plainly and do not guess what was in it.
 
 Rules:

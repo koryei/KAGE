@@ -3,12 +3,11 @@
 // the dashboard showed. The critic reads what this produces.
 //
 // Usage: node drive.mjs <game url> <output folder>
-// Needs Node 22 or newer (for the built-in WebSocket) and Google Chrome.
+// Needs Node 22 or newer (for the built-in WebSocket) and Chrome or Chromium.
 
-import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile, mkdir } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
+import { launchChrome } from "./chrome.mjs";
 
 const [gameUrl, outDir] = process.argv.slice(2);
 if (!gameUrl || !outDir) {
@@ -16,8 +15,6 @@ if (!gameUrl || !outDir) {
   process.exit(2);
 }
 
-const CHROME =
-  process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const KEYS = {
   W: { code: "KeyW", key: "w", windowsVirtualKeyCode: 87 },
   A: { code: "KeyA", key: "a", windowsVirtualKeyCode: 65 },
@@ -31,29 +28,7 @@ const KEYS = {
 
 const sleep = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000));
 
-/** Starts Chrome and returns a function that sends it DevTools commands. */
-async function openChrome(profile, errors) {
-  const chrome = spawn(CHROME, [
-    "--headless=new",
-    "--remote-debugging-port=0",
-    `--user-data-dir=${profile}`,
-    "--use-angle=metal",
-    "--ignore-gpu-blocklist",
-    "--window-size=1280,800",
-    "--mute-audio",
-    "about:blank",
-  ]);
-
-  // Chrome writes the port it picked into its profile folder.
-  let port;
-  for (let tries = 0; tries < 100 && !port; tries++) {
-    await sleep(0.2);
-    port = await readFile(path.join(profile, "DevToolsActivePort"), "utf8")
-      .then((text) => text.split("\n")[0])
-      .catch(() => undefined);
-  }
-  if (!port) throw new Error("Chrome did not start");
-
+async function connect(port, errors) {
   const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const socket = new WebSocket(pages.find((p) => p.type === "page").webSocketDebuggerUrl);
   await new Promise((done, fail) => {
@@ -77,23 +52,52 @@ async function openChrome(profile, errors) {
     }
   };
 
-  const send = (method, params = {}) =>
+  return (method, params = {}) =>
     new Promise((done, fail) => {
       waiting.set(++nextId, { done, fail });
       socket.send(JSON.stringify({ id: nextId, method, params }));
     });
+}
 
-  return { send, close: () => chrome.kill() };
+// Runs in the page. A 10 Hz telemetry poll misses most frame intervals and can
+// miss the highest point of a jump. Start fresh after each screenshot or pause.
+function startRecording() {
+  const frames = [];
+  let peak = 0;
+  let previous;
+  let id;
+  function record(now) {
+    if (previous !== undefined) frames.push(now - previous);
+    previous = now;
+    peak = Math.max(peak, JSON.parse(document.body.dataset.telemetry).altitude);
+    id = requestAnimationFrame(record);
+  }
+  id = requestAnimationFrame(record);
+  window.stopRecording = () => {
+    cancelAnimationFrame(id);
+    return { frames, peak };
+  };
+}
+
+function frameStats(frames) {
+  if (!frames.length) return { averageFrameMs: null, p95FrameMs: null };
+  const sorted = frames.toSorted((a, b) => a - b);
+  const mean = frames.reduce((sum, ms) => sum + ms, 0) / frames.length;
+  return {
+    averageFrameMs: Number(mean.toFixed(2)),
+    p95FrameMs: Number(sorted[Math.ceil(0.95 * frames.length) - 1].toFixed(2)),
+  };
 }
 
 /** The handful of numbers that say how a manoeuvre went. */
 function summarise(runs) {
   const degrees = (radians) => Math.round(((radians * 180) / Math.PI) * 10) / 10;
   const out = {};
-  for (const [name, samples] of Object.entries(runs)) {
+  for (const [name, { samples, frames, peak }] of Object.entries(runs)) {
     if (!samples.length) continue;
     const column = (key) => samples.map((s) => Number(s[key]) || 0);
     out[name] = {
+      ...frameStats(frames),
       topKmh: Math.round(Math.max(...column("kmh"))),
       endKmh: Math.round(column("kmh").at(-1)),
       maxRollDegrees: degrees(Math.max(...column("roll").map(Math.abs))),
@@ -107,17 +111,20 @@ function summarise(runs) {
       // Falls below 120 when frames are so slow that the game runs in slow motion.
       slowestPhysicsHz: Math.round(Math.min(...column("hz"))),
     };
+    if (name === "jump") {
+      out[name].jumpApexMetres = Math.max(peak, ...column("altitude"));
+    }
   }
   return out;
 }
 
 async function main() {
   await mkdir(outDir, { recursive: true });
-  const profile = await mkdtemp(path.join(tmpdir(), "kage-playtest-"));
   const errors = [];
   const shots = [];
   const runs = {};
-  const { send, close } = await openChrome(profile, errors);
+  const { port, close } = await launchChrome();
+  let send;
 
   const read = async (expression) =>
     (await send("Runtime.evaluate", { expression, returnByValue: true })).result.value;
@@ -136,7 +143,7 @@ async function main() {
     await send("Page.navigate", { url: url.href });
     for (let tries = 0; tries < 100; tries++) {
       await sleep(0.3);
-      if (/\d+ FPS/.test(await read("document.body.innerText"))) {
+      if (await telemetry()) {
         await sleep(2); // let the automatic exposure settle
         return;
       }
@@ -145,18 +152,22 @@ async function main() {
   };
 
   const telemetry = () =>
-    read("JSON.parse(document.body.dataset.telemetry || 'null')");
+    read("JSON.parse(document.body?.dataset.telemetry || 'null')");
 
   // Holds keys for a while, noting what the car did ten times a second.
   const hold = async (run, keys, seconds) => {
-    const samples = (runs[run] ??= []);
+    const result = (runs[run] ??= { samples: [], frames: [], peak: 0 });
     await down(...keys);
-    for (let t = 0; t < seconds; t += 0.1) {
+    await read(`(${startRecording})()`);
+    for (let i = 0; i < seconds * 10; i++) {
       await sleep(0.1);
       const now = await telemetry();
-      if (now) samples.push(now);
+      if (now) result.samples.push(now);
     }
+    const { frames, peak } = await read("window.stopRecording()");
     await up(...keys);
+    result.frames.push(...frames);
+    result.peak = Math.max(result.peak, peak);
   };
 
   const checkGraphics = async (when) => {
@@ -176,6 +187,7 @@ async function main() {
   };
 
   try {
+    send = await connect(port, errors);
     await send("Runtime.enable");
     await send("Page.enable");
     await send("Emulation.setDeviceMetricsOverride", {
@@ -247,9 +259,7 @@ async function main() {
     console.log(`${shots.length} screenshots, ${errors.length} errors`);
     for (const error of errors) console.log(`  ${error.split("\n")[0]}`);
   } finally {
-    close();
-    await sleep(0.5);
-    await rm(profile, { recursive: true, force: true });
+    await close();
   }
 }
 
