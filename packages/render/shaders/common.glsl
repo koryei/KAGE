@@ -1,7 +1,13 @@
 #version 300 es
 precision highp float;
 uniform vec3 sun, eye;
+uniform bool encodedProbe;
 out vec4 pixel;
+
+// Log storage keeps dark paint and the solar disc in range on byte targets.
+vec3 probeColor(vec3 c) {
+    return encodedProbe ? log2(1.0+8.0*c)/9.0 : c;
+}
 
 float hash(vec2 p) {
     vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));

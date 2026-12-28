@@ -177,12 +177,13 @@ impl Renderer {
                     &m.to_cols_array(),
                 );
             };
-            let atmosphere = |p, eye: Vec3| {
+            let atmosphere = |p, eye: Vec3, encoded: bool| {
                 gl.use_program(Some(p));
                 let u = |name| gl.get_uniform_location(p, name);
                 gl.uniform_3_f32(u("eye").as_ref(), eye.x, eye.y, eye.z);
                 let s = super::SUN.normalize();
                 gl.uniform_3_f32(u("sun").as_ref(), s.x, s.y, s.z);
+                gl.uniform_1_i32(u("encodedProbe").as_ref(), encoded as i32);
             };
             let mid = super::cascade(focus, 60.0);
             let far = super::cascade(focus, 300.0);
@@ -192,10 +193,10 @@ impl Renderer {
                 matrix(self.depth, "lightVP", vp);
                 self.geometry(self.depth, items, None);
             }
-            let sky = |vp: Mat4, origin| {
+            let sky = |vp: Mat4, origin, encoded| {
                 gl.disable(glow::DEPTH_TEST);
                 gl.depth_mask(false);
-                atmosphere(self.sky, origin);
+                atmosphere(self.sky, origin, encoded);
                 matrix(self.sky, "inverseVP", vp.inverse());
                 gl.draw_arrays(glow::TRIANGLES, 0, 3);
                 gl.depth_mask(true);
@@ -203,14 +204,15 @@ impl Renderer {
             };
             let origin = focus + Vec3::Y * 1.3;
             let capture = self.probe.begin(gl, origin);
-            sky(capture, origin);
-            atmosphere(self.probe.city, origin);
+            sky(capture, origin, self.probe.encoded);
+            atmosphere(self.probe.city, origin, self.probe.encoded);
             matrix(self.probe.city, "viewProj", capture);
             self.geometry(self.probe.city, items, Some(focus));
+            self.probe.finish(gl);
 
             post.begin(gl, (width, height));
             gl.clear(glow::DEPTH_BUFFER_BIT);
-            sky(view_proj, eye);
+            sky(view_proj, eye, false);
             // Buildings hide each other many times over downtown, and the lit
             // shader is expensive: find the nearest surface before colouring.
             gl.use_program(Some(self.prepass));
@@ -220,7 +222,7 @@ impl Renderer {
             gl.color_mask(true, true, true, true);
             gl.depth_func(glow::LEQUAL);
             gl.depth_mask(false);
-            atmosphere(self.program, eye);
+            atmosphere(self.program, eye, self.probe.encoded);
             matrix(self.program, "farVP", far);
             matrix(self.program, "midVP", mid);
             let u = |name| gl.get_uniform_location(self.program, name);

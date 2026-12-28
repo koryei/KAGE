@@ -37,9 +37,13 @@ float visibility(float cosine) {
     return mix(sunLit,1.0,smoothstep(270.0,300.0,d));
 }
 
-vec3 probe(vec3 r) {
-    vec4 sampleColor = textureLod(environment,r,0.0);
-    return mix(sky(r),sampleColor.rgb,sampleColor.a);
+vec3 probe(vec3 r, float rough) {
+    float maxLod = log2(float(textureSize(environment,0).x));
+    vec4 captured = textureLod(environment,r,rough*maxLod);
+    // Filtering across a face still waiting for capture premultiplies by coverage.
+    vec3 c = captured.rgb/max(captured.a,.0001);
+    if (encodedProbe) c = (exp2(9.0*c)-1.0)/8.0;
+    return captured.a >= 1.0 ? c : mix(sky(r),c,captured.a);
 }
 
 in vec3 localPos;
@@ -232,7 +236,7 @@ void main() {
     float metal = id == 7 ? .94 : 0.0;
     vec3 color = base*ambient*(1.0-metal)+direct*brdf(base,n,-ray,rough,metal);
     if (id == 1) {
-        if (wet>.005) color += wet*(.045+.82*fresnel)*probe(r);
+        if (wet>.005) color += wet*(.045+.82*fresnel)*probe(r,rough);
     } else if (id == 3 && abs(n.y)<.15) {
         color = mix(color,facade(color,n,ray,r,aa,false),1.0-smoothstep(.45,1.5,aa));
     } else if (id == 4) {
@@ -240,7 +244,7 @@ void main() {
             color = facade(color,n,ray,r,aa,true);
         } else if (onVehicle()) {
             // Darker than a wall of glass, so the cabin reads as a cabin.
-            color = mix(color*.35,probe(r),.12+.68*fresnel);
+            color = mix(color*.35,probe(r,.075),.12+.68*fresnel);
         } else {
             color = mix(color*.35,skyline(r),.24+.68*fresnel);
         }
@@ -248,12 +252,12 @@ void main() {
         // Object-space particles stay attached to the moving panels.
         vec2 uv = localPos.xz+localPos.y*vec2(.73,1.21);
         float flakes = smoothstep(.17,.44,grain(uv,104.0,aa));
-        vec3 env = probe(r);
+        vec3 env = probe(r,rough);
         vec3 pigment = color*(.49+.44*nv)+base*env*(.3+.2*flakes);
-        color = mix(pigment,env*1.32,.046+.89*fresnel);
+        color = mix(pigment,probe(r,.08)*1.32,.046+.89*fresnel);
         color += direct*brdf(vec3(0),n,-ray,.13,0.0);
     } else if (id == 7) {
-        color += probe(r)*mix(base,vec3(1),fresnel)*.72;
+        color += probe(r,rough)*mix(base,vec3(1),fresnel)*.72;
     } else if (id == 10) {
         float reflection = .021+.979*fresnel;
         color = mix(base*ambient,sky(r),reflection)+direct*brdf(base,n,-ray,.16,0.0);
