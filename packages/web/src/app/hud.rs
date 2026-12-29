@@ -154,7 +154,10 @@ impl Hud {
             } else {
                 "W/S  pitch · A/D  turn · Space/C  climb/descend"
             }
-        } else if car.speed() < 1. && car.position().distance(heli.position()) <= 6. {
+        } else if matches!(player, Mode::Car)
+            && car.speed() < 1.
+            && car.position().distance(heli.position()) <= 6.
+        {
             "E  board helicopter"
         } else {
             ""

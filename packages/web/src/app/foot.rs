@@ -12,8 +12,7 @@ pub fn hint(document: &Document) {
         #foot-controls {position:fixed;top:12px;left:50%;transform:translateX(-50%);
             background:#141820cc;color:white;padding:6px 12px;font:14px sans-serif;
             pointer-events:none;z-index:10;border-radius:5px}
-        body[data-foot] :is(#hud,#instruments,#dash,#dashboard,#speed,#gear,#rpm,
-            #speedometer,#tachometer,#gauges,canvas:not(#game)) {display:none!important}
+        body[data-foot] :is(#meter,#flight) {display:none}
         </style>E · Leave when stopped / enter nearest car, helicopter or jet · WASD move · Shift sprint · Space jump"#,
     );
     document.body().unwrap().append_child(&hint).unwrap();

@@ -300,8 +300,9 @@ pub fn run() {
         });
         if !walking {
             panel.instruments(&car, kmh, rpm, flight);
-            panel.draw(&car, &heli, &player, pos, &life, now);
         }
+        // Messages expire and the map follows the player even outside a vehicle.
+        panel.draw(&car, &heli, &player, pos, &life, now);
         let broken = props.iter().filter(|p| p.broken).count();
         let Vec3 { x, y, z } = pos;
         let data = format!(
