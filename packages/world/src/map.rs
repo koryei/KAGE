@@ -61,3 +61,21 @@ pub fn traffic_routes() -> Vec<Vec<Vec3>> {
 pub fn sidewalk_routes() -> Vec<Vec<Vec3>> {
     routes::walks()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn walker_can_reach_jet_parking_from_south() {
+        // Sweep the walker's full body from outside boarding range to the parking spot.
+        let low = JET_PARKING - vec3(0.3, 0.0, 0.3);
+        let high = JET_PARKING + vec3(0.3, 1.8, 12.0 + 0.3);
+        for (min, max) in colliders() {
+            assert!(
+                min.cmpge(high).any() || max.cmple(low).any(),
+                "jet approach blocked by {min:?} to {max:?}"
+            );
+        }
+    }
+}

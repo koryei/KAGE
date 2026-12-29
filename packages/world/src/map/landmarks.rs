@@ -1,4 +1,4 @@
-use super::{land::contact, HELIPAD, JET_PARKING};
+use super::{land::contact, HELIPAD};
 use glam::{vec3 as v, Vec3};
 use kage_assets::{bounds, Bounds, DARK, SILVER, STONE, WHITE};
 use kage_core::mesh::{Material::*, Mesh};
@@ -158,10 +158,4 @@ fn airfield(m: &mut Mesh, solids: &mut Vec<Bounds>) {
         m.add_box(HELIPAD + v(x, 0.022, 0.), v(1.5, 0.008, 11.), WHITE, Matte);
     }
     m.add_box(HELIPAD + v(0., 0.022, 0.), v(6., 0.008, 1.5), WHITE, Matte);
-    let mut jet = kage_assets::aircraft::jet::mesh();
-    for vertex in &mut jet.vertices {
-        vertex.position = (Vec3::from_array(vertex.position) + JET_PARKING).to_array();
-    }
-    solids.push(bounds(&jet, 0));
-    m.append(&jet);
 }
