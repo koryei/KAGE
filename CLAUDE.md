@@ -13,5 +13,5 @@ KAGE (Koryei's Advanced Game Engine) is a Rust, WebAssembly and WebGL 2 open-wor
 - Never commit to `main`; use a branch and a pull request. Commit messages follow Conventional Commits.
 - Phase 1 ends at Gate G1 (the scorecard in `PLAN.md`). Do not start Phase 2 work before it passes.
 
-## Where things stand (2026-12-12)
-Everything is on `main`, the only long-lived branch: work happens on a short branch that is merged and deleted. Driving, crashes, breakable street furniture, the helicopter, traffic and pedestrians work. Walking, jet flight and sound are not built, and the look has not passed Gate G1. Next: a person drives it and says how the handling feels.
+## Where things stand (2026-12-29)
+Driving, crashes, breakable street furniture, the helicopter, traffic and pedestrians work. Walking and jet flight are built and in review. Sound is not built, the camera cannot be turned on foot, and the look has not passed Gate G1. Next: a person drives it and says how the handling feels.

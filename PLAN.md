@@ -1,6 +1,6 @@
 # KAGE: Koryei's Advanced Game Engine, plan
 
-Status: **an open-world proof is playable (December 2026).** Driving, crashing and helicopter flight work; the look has not passed the scorecard yet, and walking and jet flight are not built. This file is the public plan; it changes as we learn.
+Status: **an open-world proof is playable (December 2026).** Driving, crashing and helicopter flight work; walking and jet flight are built but not yet judged by a person, and the look has not passed the scorecard yet. This file is the public plan; it changes as we learn.
 
 ## 1. What we are making
 
