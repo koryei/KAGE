@@ -18,6 +18,7 @@ pub struct Models {
     dents: usize,
     wheel: MeshId,
     heli: MeshId,
+    jet: MeshId,
     rotor: MeshId,
     tail: MeshId,
     traffic: MeshId,
@@ -47,8 +48,27 @@ impl Models {
             Cone,
             TrafficLight,
         ];
+        let jet = kage_assets::aircraft::jet::mesh();
+        let mut map = world::static_mesh();
+        // The map includes a copy of the aircraft. Remove its vertex run once so
+        // the same movable model can serve both parked and flying states.
+        let count = jet.vertices.len();
+        let parked = map.vertices.windows(count).position(|run| {
+            let start = Vec3::from(run[0].position);
+            if start.distance_squared(world::JET_PARKING) > 225. {
+                return false;
+            }
+            run.iter().zip(&jet.vertices).all(|(a, b)| {
+                let height = a.position[1] - world::JET_PARKING.y;
+                a.color == b.color && (height - b.position[1]).abs() < 0.01
+            })
+        });
+        if let Some(start) = parked {
+            map.vertices.drain(start..start + count);
+        }
         Self {
-            map: upload(&world::static_mesh()),
+            map: upload(&map),
+            jet: upload(&jet),
             body: upload(&pristine),
             pristine,
             dents: 0,
@@ -73,6 +93,7 @@ impl Models {
         items: &mut Items,
         car: &Vehicle,
         heli: &Helicopter,
+        jet: &Jet,
     ) {
         if self.dents != car.dents().len() {
             self.dents = car.dents().len();
@@ -100,6 +121,10 @@ impl Models {
                 * Mat4::from_rotation_x(-wheel.spin_angle);
             items.push((self.wheel, transform));
         }
+        items.push((
+            self.jet,
+            Mat4::from_rotation_translation(jet.orientation(), jet.position()),
+        ));
         let base = Mat4::from_rotation_translation(heli.orientation(), heli.position());
         let angle = heli.rotor_angle();
         items.push((self.heli, base));

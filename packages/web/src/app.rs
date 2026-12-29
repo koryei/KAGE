@@ -5,6 +5,7 @@ use kage_assets::vehicles::sports_car::{car_body_mesh, wheel_mesh};
 use kage_core::fixed_step::FixedStep;
 use kage_core::sim::{Event, Ground, Scenery};
 use kage_physics::aircraft::{HeliInput, Helicopter};
+use kage_physics::jet::{Jet, JetInput};
 use kage_physics::vehicle::Vehicle;
 use kage_physics::walker::WalkerInput;
 use kage_render::Renderer;
@@ -94,6 +95,8 @@ pub fn run() {
         .unwrap_or(&starts[0]);
     let mut car = Vehicle::new(initial.1, initial.2);
     let mut heli = Helicopter::new(world::HELIPAD, 0.);
+    let mut jet = Jet::new(world::JET_PARKING, 0.);
+    let mut throttle = 0.0_f32;
     let mut player = Mode::Car;
     let figure = renderer.upload(&kage_assets::people::mesh(2, 0)).unwrap();
     foot::hint(&document);
@@ -140,6 +143,7 @@ pub fn run() {
             let pos = match &player {
                 Mode::Foot(walker) => walker.position(),
                 Mode::Helicopter => heli.position(),
+                Mode::Jet => jet.position(),
                 Mode::Car => car.position(),
             };
             let nearest = starts
@@ -151,6 +155,7 @@ pub fn run() {
                 .unwrap();
             car = Vehicle::new(nearest.1, nearest.2);
             heli.set_running(false);
+            jet = Jet::new(world::JET_PARKING, 0.);
             player = Mode::Car;
             body.remove_attribute("data-foot").unwrap();
             wet = 0.;
@@ -168,7 +173,12 @@ pub fn run() {
                 speed: heli.speed(),
                 grounded: heli.landed(),
             };
-            player.toggle(car_seat, heli_seat, |p| starts::beside(ground, p));
+            let jet_seat = Seat {
+                position: jet.position(),
+                speed: jet.speed(),
+                grounded: jet.landed() || jet.altitude(ground) < 0.01,
+            };
+            player.toggle(car_seat, heli_seat, jet_seat, |p| starts::beside(ground, p));
             heli.set_running(matches!(player, Mode::Helicopter));
             if matches!(player, Mode::Foot(_)) {
                 body.set_attribute("data-foot", "").unwrap();
@@ -177,7 +187,11 @@ pub fn run() {
                 body.remove_attribute("data-foot").unwrap();
             }
         }
-        let flying = matches!(player, Mode::Helicopter);
+        let piloting = matches!(player, Mode::Jet);
+        let flying = piloting || matches!(player, Mode::Helicopter);
+        if !piloting {
+            throttle = 0.;
+        }
         let walking = matches!(player, Mode::Foot(_));
         panel.tune(keys.tuning, &mut car);
         let input = keys.input();
@@ -207,7 +221,15 @@ pub fn run() {
                 breakables: &mut props,
             };
             let mut events = heli.step(&controls, step, &mut scene);
-            if let Mode::Foot(walker) = &mut player {
+            if piloting {
+                throttle = (throttle + input.throttle * step * 0.5).clamp(0., 1.);
+                let command = JetInput {
+                    throttle,
+                    turn: controls.turn,
+                    climb: controls.climb,
+                };
+                events.extend(jet.step(&command, step, &mut scene));
+            } else if let Mode::Foot(walker) = &mut player {
                 walker.step(&walk, &scene);
             } else if !flying && wet <= 0. {
                 events.extend(car.drive(&input, step, &mut scene));
@@ -233,7 +255,7 @@ pub fn run() {
             history.pop_front();
         }
         let hz = history.len();
-        let (pos, rot, velocity, airborne, mode) = foot::target(&player, &car, &heli);
+        let (pos, rot, velocity, airborne, mode) = foot::target(&player, &car, &heli, &jet);
         let (yaw, pitch, roll) = rot.to_euler(glam::EulerRot::YXZ);
         let (w, h) = resize(&canvas, &window);
         let (view, eye) = camera.view(
@@ -247,7 +269,7 @@ pub fn run() {
         if walking {
             items.push((figure, Mat4::from_translation(pos)));
         }
-        models.player(&mut renderer, &mut items, &car, &heli);
+        models.player(&mut renderer, &mut items, &car, &heli, &jet);
         models.street(
             &mut renderer,
             &mut items,
@@ -260,7 +282,7 @@ pub fn run() {
         renderer.draw(&items, &[], view, eye, pos, (now * 0.001) as f32, w, h);
         fx.puffs(view, w, h);
         let kmh = velocity * 3.6;
-        let rpm = if walking {
+        let rpm = if walking || piloting {
             0.
         } else if flying {
             heli.rotor_speed() * 344.
@@ -269,10 +291,16 @@ pub fn run() {
         };
         let g = if flying || walking { 0 } else { car.gear() };
         let altitude = (pos.y - ground.contact(pos.x, pos.z).height).max(0.);
-        let flight = flying.then(|| (altitude, heli.velocity().y));
+        let flight = flying.then(|| {
+            if piloting {
+                (altitude, jet.velocity().y, Some(throttle))
+            } else {
+                (altitude, heli.velocity().y, None)
+            }
+        });
         if !walking {
             panel.instruments(&car, kmh, rpm, flight);
-            panel.draw(&car, &heli, flying, &life, now);
+            panel.draw(&car, &heli, &player, pos, &life, now);
         }
         let broken = props.iter().filter(|p| p.broken).count();
         let Vec3 { x, y, z } = pos;

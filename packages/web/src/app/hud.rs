@@ -1,4 +1,4 @@
-use super::{world, Event, Helicopter, HtmlCanvasElement, JsCast, Life, Vec3, Vehicle};
+use super::{world, Event, Helicopter, HtmlCanvasElement, JsCast, Life, Mode, Vec3, Vehicle};
 use kage_core::sim::PropKind;
 use kage_physics::vehicle::Tuning;
 use web_sys::{CanvasRenderingContext2d, Document, HtmlElement, HtmlInputElement};
@@ -128,7 +128,15 @@ impl Hud {
         }
     }
 
-    pub fn draw(&mut self, car: &Vehicle, heli: &Helicopter, flying: bool, life: &Life, now: f64) {
+    pub fn draw(
+        &mut self,
+        car: &Vehicle,
+        heli: &Helicopter,
+        player: &Mode,
+        pos: Vec3,
+        life: &Life,
+        now: f64,
+    ) {
         self.feed.retain(|(until, _)| *until > now);
         let lines: Vec<_> = self.feed.iter().map(|(_, line)| line.as_str()).collect();
         self.text("feed", &lines.join("\n"));
@@ -138,7 +146,9 @@ impl Hud {
             "subtitle",
             &line.map(ToString::to_string).unwrap_or_default(),
         );
-        let prompt = if flying {
+        let prompt = if matches!(player, Mode::Jet) {
+            "Jet · Space/C climb/descend · W/S throttle · A/D turn · E exit when stopped"
+        } else if matches!(player, Mode::Helicopter) {
             if heli.landed() {
                 "Space  lift off · E  exit helicopter"
             } else {
@@ -150,20 +160,32 @@ impl Hud {
             ""
         };
         self.text("prompt", prompt);
-        self.minimap(car, heli.position(), flying);
+        self.minimap(car, heli.position(), pos);
     }
 
-    pub fn instruments(&self, car: &Vehicle, kmh: f32, rpm: f32, flight: Option<(f32, f32)>) {
+    pub fn instruments(
+        &self,
+        car: &Vehicle,
+        kmh: f32,
+        rpm: f32,
+        flight: Option<(f32, f32, Option<f32>)>,
+    ) {
         let flying = flight.is_some();
         if self.flight.hidden() == flying {
             self.flight.set_hidden(!flying);
             self.meter.set_hidden(flying);
         }
-        if let Some((altitude, vertical_speed)) = flight {
+        if let Some((altitude, vertical_speed, throttle)) = flight {
             self.text("airspeed", &format!("{kmh:.0}"));
             self.text("altitude", &format!("{altitude:.0} m"));
             self.text("vertical", &format!("{vertical_speed:+.1} m/s"));
-            self.text("rotor", &format!("{rpm:.0} RPM"));
+            if let Some(power) = throttle {
+                self.text("power-label", "Throttle");
+                self.text("rotor", &format!("{:.0}%", power * 100.));
+            } else {
+                self.text("power-label", "Rotor");
+                self.text("rotor", &format!("{rpm:.0} RPM"));
+            }
             return;
         }
 
@@ -190,9 +212,8 @@ impl Hud {
         }
     }
 
-    fn minimap(&self, car: &Vehicle, heli: Vec3, flying: bool) {
+    fn minimap(&self, car: &Vehicle, heli: Vec3, center: Vec3) {
         let ctx = &self.map;
-        let center = if flying { heli } else { car.position() };
         let point = |p: Vec3| {
             let d = (p - center) * 0.45;
             (100. + f64::from(d.x), 100. + f64::from(d.z))

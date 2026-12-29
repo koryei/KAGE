@@ -4,6 +4,7 @@ use kage_physics::walker::Walker;
 pub enum Mode {
     Car,
     Helicopter,
+    Jet,
     Foot(Walker),
 }
 
@@ -20,21 +21,22 @@ impl Seat {
 }
 
 impl Mode {
-    pub fn toggle(&mut self, car: Seat, heli: Seat, beside: impl FnOnce(Vec3) -> Vec3) {
+    pub fn toggle(&mut self, car: Seat, heli: Seat, jet: Seat, beside: impl FnOnce(Vec3) -> Vec3) {
         *self = match self {
             Self::Car if car.parked() => Self::Foot(Walker::new(beside(car.position))),
             Self::Helicopter if heli.parked() => Self::Foot(Walker::new(beside(heli.position))),
+            Self::Jet if jet.parked() => Self::Foot(Walker::new(beside(jet.position))),
             Self::Foot(walker) => {
-                let distance = |seat: &Seat| walker.position().distance(seat.position);
-                let a = distance(&car);
-                let b = distance(&heli);
-                if car.parked() && a <= 6.0 && (!heli.parked() || a <= b) {
-                    Self::Car
-                } else if heli.parked() && b <= 6.0 {
-                    Self::Helicopter
-                } else {
+                let nearest = [(car, Self::Car), (heli, Self::Helicopter), (jet, Self::Jet)]
+                    .into_iter()
+                    .filter(|(seat, _)| seat.parked())
+                    .map(|(seat, mode)| (walker.position().distance(seat.position), mode))
+                    .filter(|(distance, _)| *distance <= 6.0)
+                    .min_by(|a, b| a.0.total_cmp(&b.0));
+                let Some((_, mode)) = nearest else {
                     return;
-                }
+                };
+                mode
             }
             _ => return,
         };
@@ -62,25 +64,32 @@ mod tests {
         for (speed, grounded) in [(1.0, true), (0.0, false)] {
             let parked = || seat(0., speed, grounded);
             let mut mode = Mode::Car;
-            mode.toggle(parked(), parked(), exit);
+            mode.toggle(parked(), parked(), parked(), exit);
             assert!(matches!(mode, Mode::Car));
             mode = Mode::Helicopter;
-            mode.toggle(parked(), parked(), exit);
+            mode.toggle(parked(), parked(), parked(), exit);
             assert!(matches!(mode, Mode::Helicopter));
+            mode = Mode::Jet;
+            mode.toggle(parked(), parked(), parked(), exit);
+            assert!(matches!(mode, Mode::Jet));
         }
     }
 
     #[test]
     fn enters_only_the_nearest_vehicle_in_reach() {
+        let far = || seat(20., 0., true);
         let mut mode = Mode::Car;
-        mode.toggle(seat(0., 0., true), seat(3., 0., true), exit);
+        mode.toggle(seat(0., 0., true), seat(3., 0., true), far(), exit);
         assert!(matches!(mode, Mode::Foot(_)));
-        mode.toggle(seat(0., 0., true), seat(3., 0., true), exit);
+        mode.toggle(seat(0., 0., true), seat(3., 0., true), far(), exit);
         assert!(matches!(mode, Mode::Helicopter));
-        mode.toggle(seat(0., 0., true), seat(3., 0., true), exit);
-        mode.toggle(seat(-5., 0., true), seat(12., 0., true), exit);
+        mode.toggle(seat(0., 0., true), seat(3., 0., true), far(), exit);
+        mode.toggle(seat(-5., 0., true), seat(12., 0., true), far(), exit);
         assert!(matches!(mode, Mode::Foot(_)));
-        mode.toggle(seat(6., 0., true), seat(12., 0., true), exit);
+        mode.toggle(seat(6., 0., true), seat(12., 0., true), far(), exit);
         assert!(matches!(mode, Mode::Car));
+        mode.toggle(seat(6., 0., true), far(), far(), exit);
+        mode.toggle(far(), far(), seat(9., 0., true), exit);
+        assert!(matches!(mode, Mode::Jet));
     }
 }

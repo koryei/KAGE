@@ -1,5 +1,6 @@
 use super::{Helicopter, Mode, Vehicle};
 use glam::{Quat, Vec3};
+use kage_physics::jet::Jet;
 use web_sys::Document;
 
 pub fn hint(document: &Document) {
@@ -13,7 +14,7 @@ pub fn hint(document: &Document) {
             pointer-events:none;z-index:10;border-radius:5px}
         body[data-foot] :is(#hud,#instruments,#dash,#dashboard,#speed,#gear,#rpm,
             #speedometer,#tachometer,#gauges,canvas:not(#game)) {display:none!important}
-        </style>E · Leave when stopped / enter nearest vehicle · WASD move · Shift sprint · Space jump"#,
+        </style>E · Leave when stopped / enter nearest car, helicopter or jet · WASD move · Shift sprint · Space jump"#,
     );
     document.body().unwrap().append_child(&hint).unwrap();
 }
@@ -22,6 +23,7 @@ pub fn target(
     player: &Mode,
     car: &Vehicle,
     heli: &Helicopter,
+    jet: &Jet,
 ) -> (Vec3, Quat, f32, bool, &'static str) {
     match player {
         Mode::Foot(walker) => (
@@ -37,6 +39,13 @@ pub fn target(
             heli.speed(),
             !heli.landed(),
             "helicopter",
+        ),
+        Mode::Jet => (
+            jet.position(),
+            jet.orientation(),
+            jet.speed(),
+            !jet.landed(),
+            "jet",
         ),
         Mode::Car => (
             car.position(),
