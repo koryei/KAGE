@@ -6,6 +6,7 @@ use kage_core::fixed_step::FixedStep;
 use kage_core::sim::{Event, Ground, Scenery};
 use kage_physics::aircraft::{HeliInput, Helicopter};
 use kage_physics::vehicle::Vehicle;
+use kage_physics::walker::WalkerInput;
 use kage_render::Renderer;
 use kage_world::{self as world, life::Life};
 use wasm_bindgen::{closure::Closure, JsCast};
@@ -13,10 +14,14 @@ use web_sys::{HtmlCanvasElement, WebGl2RenderingContext, Window};
 
 mod camera;
 mod effects;
+mod foot;
 mod hud;
 mod keyboard;
+mod mode;
 mod models;
 mod starts;
+
+use mode::{Mode, Seat};
 
 fn resize(canvas: &HtmlCanvasElement, window: &Window) -> (i32, i32) {
     let scale = window.device_pixel_ratio().min(2.0);
@@ -89,7 +94,9 @@ pub fn run() {
         .unwrap_or(&starts[0]);
     let mut car = Vehicle::new(initial.1, initial.2);
     let mut heli = Helicopter::new(world::HELIPAD, 0.);
-    let mut flying = false;
+    let mut player = Mode::Car;
+    let figure = renderer.upload(&kage_assets::people::mesh(2, 0)).unwrap();
+    foot::hint(&document);
     let mut life = Life::new(world::traffic_routes(), world::sidewalk_routes());
     let mut boxes = world::colliders().to_vec();
     let fixed = boxes.len();
@@ -130,10 +137,10 @@ pub fn run() {
             keys.reset |= wet <= 0.;
         }
         if std::mem::take(&mut keys.reset) {
-            let pos = if flying {
-                heli.position()
-            } else {
-                car.position()
+            let pos = match &player {
+                Mode::Foot(walker) => walker.position(),
+                Mode::Helicopter => heli.position(),
+                Mode::Car => car.position(),
             };
             let nearest = starts
                 .iter()
@@ -144,25 +151,34 @@ pub fn run() {
                 .unwrap();
             car = Vehicle::new(nearest.1, nearest.2);
             heli.set_running(false);
-            flying = false;
+            player = Mode::Car;
+            body.remove_attribute("data-foot").unwrap();
             wet = 0.;
             fx.detach();
             camera.reset(car.position());
         }
         if std::mem::take(&mut keys.toggle) && wet <= 0. {
-            if flying && heli.landed() {
-                flying = false;
-                let p = starts::beside(ground, heli.position());
-                if car.position().distance(heli.position()) > 6. {
-                    car = Vehicle::new(p, 0.);
-                }
-            } else if !flying && car.speed() < 1. && car.position().distance(heli.position()) <= 6.
-            {
-                flying = true;
+            let car_seat = Seat {
+                position: car.position(),
+                speed: car.speed(),
+                grounded: !car.airborne(),
+            };
+            let heli_seat = Seat {
+                position: heli.position(),
+                speed: heli.speed(),
+                grounded: heli.landed(),
+            };
+            player.toggle(car_seat, heli_seat, |p| starts::beside(ground, p));
+            heli.set_running(matches!(player, Mode::Helicopter));
+            if matches!(player, Mode::Foot(_)) {
+                body.set_attribute("data-foot", "").unwrap();
                 fx.detach();
+            } else {
+                body.remove_attribute("data-foot").unwrap();
             }
-            heli.set_running(flying);
         }
+        let flying = matches!(player, Mode::Helicopter);
+        let walking = matches!(player, Mode::Foot(_));
         panel.tune(keys.tuning, &mut car);
         let input = keys.input();
         let controls = HeliInput {
@@ -170,6 +186,14 @@ pub fn run() {
             turn: input.steer,
             climb: f32::from(u8::from(input.handbrake))
                 - f32::from(u8::from(keys.held.contains("KeyC"))),
+        };
+        let held = |key: &str| u8::from(keys.held.contains(key)) as f32;
+        let right = held("KeyD") - held("KeyA");
+        let back = held("KeyS") - held("KeyW");
+        let walk = WalkerInput {
+            direction: glam::Vec2::new(right, back),
+            sprint: held("ShiftLeft") + held("ShiftRight") > 0.,
+            jump: held("Space") > 0.,
         };
         let step = clock.step_seconds();
         for _ in 0..clock.advance(dt) {
@@ -183,7 +207,9 @@ pub fn run() {
                 breakables: &mut props,
             };
             let mut events = heli.step(&controls, step, &mut scene);
-            if !flying && wet <= 0. {
+            if let Mode::Foot(walker) = &mut player {
+                walker.step(&walk, &scene);
+            } else if !flying && wet <= 0. {
                 events.extend(car.drive(&input, step, &mut scene));
                 panel.airtime(&car, step, now);
                 fx.skids(&car, ground);
@@ -207,23 +233,7 @@ pub fn run() {
             history.pop_front();
         }
         let hz = history.len();
-        let (pos, rot, velocity, airborne, mode) = if flying {
-            (
-                heli.position(),
-                heli.orientation(),
-                heli.speed(),
-                !heli.landed(),
-                "helicopter",
-            )
-        } else {
-            (
-                car.position(),
-                car.orientation(),
-                car.speed(),
-                car.airborne(),
-                "car",
-            )
-        };
+        let (pos, rot, velocity, airborne, mode) = foot::target(&player, &car, &heli);
         let (yaw, pitch, roll) = rot.to_euler(glam::EulerRot::YXZ);
         let (w, h) = resize(&canvas, &window);
         let (view, eye) = camera.view(
@@ -234,6 +244,9 @@ pub fn run() {
             w as f32 / h as f32,
         );
         items.clear();
+        if walking {
+            items.push((figure, Mat4::from_translation(pos)));
+        }
         models.player(&mut renderer, &mut items, &car, &heli);
         models.street(
             &mut renderer,
@@ -247,16 +260,20 @@ pub fn run() {
         renderer.draw(&items, &[], view, eye, pos, (now * 0.001) as f32, w, h);
         fx.puffs(view, w, h);
         let kmh = velocity * 3.6;
-        let rpm = if flying {
+        let rpm = if walking {
+            0.
+        } else if flying {
             heli.rotor_speed() * 344.
         } else {
             car.rpm()
         };
-        let g = if flying { 0 } else { car.gear() };
+        let g = if flying || walking { 0 } else { car.gear() };
         let altitude = (pos.y - ground.contact(pos.x, pos.z).height).max(0.);
         let flight = flying.then(|| (altitude, heli.velocity().y));
-        panel.instruments(&car, kmh, rpm, flight);
-        panel.draw(&car, &heli, flying, &life, now);
+        if !walking {
+            panel.instruments(&car, kmh, rpm, flight);
+            panel.draw(&car, &heli, flying, &life, now);
+        }
         let broken = props.iter().filter(|p| p.broken).count();
         let Vec3 { x, y, z } = pos;
         let data = format!(
