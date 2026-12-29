@@ -2,6 +2,8 @@
 
 KAGE (Koryei's Advanced Game Engine) is a Rust, WebAssembly and WebGL 2 open-world engine. The goal of the first phase is a driving, flying and walking proof, tested in Chrome, with GTA 5-style lighting and GTA 4-style vehicle weight. The plan is in [`PLAN.md`](PLAN.md).
 
+**KAGE is parked (2026-12-29): the maintainer stopped the project. Do not start work or spend on it unless they ask.**
+
 ## Rules
 - Cargo workspace; members live in `packages/` (core, render, physics, world, assets, web). Say "package", not "crate".
 - Keep functions short and clear. Write comments in plain language that explain why, not only what.
