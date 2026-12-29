@@ -1,6 +1,7 @@
 pub const NAME: &str = "kage-physics";
 
 pub mod aircraft;
+pub mod jet;
 pub mod vehicle;
 pub mod walker;
 
