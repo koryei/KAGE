@@ -2,6 +2,7 @@ pub const NAME: &str = "kage-physics";
 
 pub mod aircraft;
 pub mod vehicle;
+pub mod walker;
 
 #[cfg(test)]
 mod tests {
