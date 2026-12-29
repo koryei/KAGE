@@ -74,11 +74,44 @@ impl Jet {
         while remaining > 0.0 {
             let h = remaining.min(1.0 / 120.0);
             self.fly(input, h);
-            self.position += self.velocity * h;
+            self.move_clear(h, scenery.solids, &mut events);
             self.touch_down(scenery.ground, &mut events);
             remaining -= h;
         }
         events
+    }
+
+    fn move_clear(&mut self, mut dt: f32, solids: &[(Vec3, Vec3)], events: &mut Vec<Event>) {
+        // Each hit stops one axis. Keep the rest so we can climb along a wall.
+        for _ in 0..3 {
+            let delta = self.velocity * dt;
+            let mut first = 1.0;
+            let mut hit = None;
+            for &(low, high) in solids {
+                // Expand by the fuselage above the wheels, not the full wingspan.
+                let low = low - Vec3::new(1.0, 2.0, 1.0);
+                let high = high + Vec3::new(1.0, 0.0, 1.0);
+                if let Some((time, axis, face)) = entry(self.position, delta, low, high) {
+                    if time <= first {
+                        first = time;
+                        hit = Some((axis, face));
+                    }
+                }
+            }
+            self.position += delta * first;
+            let Some((axis, face)) = hit else { break };
+            // Snap exactly to the face so rounding cannot put us inside next step.
+            self.position[axis] = face;
+            let speed = self.velocity[axis].abs();
+            if speed > if axis == 1 { 6.0 } else { 12.0 } {
+                events.push(Event::Crash {
+                    position: self.position,
+                    speed,
+                });
+            }
+            self.velocity[axis] = 0.0;
+            dt *= 1.0 - first;
+        }
     }
 
     fn fly(&mut self, input: &JetInput, dt: f32) {
@@ -127,6 +160,36 @@ impl Jet {
     }
 }
 
+// A thin wall can lie entirely between samples. Find when all three axes
+// are inside it together, ignoring moves that start inside or leave a face.
+fn entry(p: Vec3, delta: Vec3, low: Vec3, high: Vec3) -> Option<(f32, usize, f32)> {
+    let mut enter = f32::NEG_INFINITY;
+    let mut exit = f32::INFINITY;
+    let mut hit = None;
+    for axis in 0..3 {
+        let d = delta[axis];
+        let x = p[axis];
+        if d == 0.0 {
+            if x <= low[axis] || x >= high[axis] {
+                return None;
+            }
+            continue;
+        }
+        let (near, far) = if d > 0.0 {
+            (low[axis], high[axis])
+        } else {
+            (high[axis], low[axis])
+        };
+        let time = (near - x) / d;
+        if time > enter {
+            enter = time;
+            hit = Some((time, axis, near));
+        }
+        exit = exit.min((far - x) / d);
+    }
+    hit.filter(|_| enter >= 0.0 && enter < exit)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -139,6 +202,25 @@ mod tests {
             breakables: &mut [],
         };
         assert!(jet.step(&input, seconds, &mut scenery).is_empty());
+    }
+
+    #[test]
+    fn supersonic_hit_stops_at_thin_wall_and_can_back_away() {
+        let wall = [(Vec3::new(-5.0, 0.0, -1.6), Vec3::new(5.0, 20.0, -1.5))];
+        let mut scenery = Scenery {
+            ground: &FlatGround,
+            solids: &wall,
+            breakables: &mut [],
+        };
+        let mut jet = Jet::new(Vec3::Y * 10.0, 0.0);
+        jet.velocity.z = -400.0;
+        let events = jet.step(&JetInput::default(), 1.0 / 120.0, &mut scenery);
+        assert!(matches!(events.as_slice(), [Event::Crash { .. }]));
+        assert_eq!(jet.position.z, -0.5);
+        assert_eq!(jet.velocity.z, 0.0);
+        jet.velocity.z = 5.0;
+        assert!(jet.step(&JetInput::default(), 0.1, &mut scenery).is_empty());
+        assert!(jet.position.z > -0.5);
     }
 
     #[test]
